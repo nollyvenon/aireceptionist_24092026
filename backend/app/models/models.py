@@ -1,0 +1,646 @@
+import uuid
+from datetime import datetime
+from sqlalchemy import (
+    Column, String, Integer, Float, Boolean, DateTime, Text, JSON,
+    ForeignKey, Enum, Index, UniqueConstraint, CheckConstraint, func
+)
+from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
+from sqlalchemy.orm import relationship
+from app.database import Base
+import enum
+
+
+class TenantEnum(str, enum.Enum):
+    """Tenant type enumeration"""
+    STARTUP = "startup"
+    SMALL_BUSINESS = "small_business"
+    ENTERPRISE = "enterprise"
+
+
+class PlanEnum(str, enum.Enum):
+    """Subscription plan enumeration"""
+    STARTER = "starter"
+    PROFESSIONAL = "professional"
+    BUSINESS = "business"
+    ENTERPRISE = "enterprise"
+
+
+class RoleEnum(str, enum.Enum):
+    """User role enumeration"""
+    SUPER_ADMIN = "super_admin"
+    TENANT_OWNER = "tenant_owner"
+    MANAGER = "manager"
+    RECEPTIONIST = "receptionist"
+    SALES = "sales"
+    SUPPORT = "support"
+    VIEWER = "viewer"
+
+
+class CallStatusEnum(str, enum.Enum):
+    """Call status enumeration"""
+    INCOMING = "incoming"
+    RINGING = "ringing"
+    CONNECTED = "connected"
+    ON_HOLD = "on_hold"
+    TRANSFERRED = "transferred"
+    COMPLETED = "completed"
+    MISSED = "missed"
+    FAILED = "failed"
+
+
+class AppointmentStatusEnum(str, enum.Enum):
+    """Appointment status enumeration"""
+    SCHEDULED = "scheduled"
+    CONFIRMED = "confirmed"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    RESCHEDULED = "rescheduled"
+    NO_SHOW = "no_show"
+
+
+# ==================== Core Tenant & User Models ====================
+
+class Tenant(Base):
+    """Multi-tenant organization"""
+    __tablename__ = "tenants"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    name = Column(String(255), nullable=False, index=True)
+    slug = Column(String(255), nullable=False, unique=True, index=True)
+    type = Column(Enum(TenantEnum), default=TenantEnum.SMALL_BUSINESS)
+    plan = Column(Enum(PlanEnum), default=PlanEnum.STARTER)
+
+    # Contact info
+    email = Column(String(255), nullable=False, unique=True, index=True)
+    phone = Column(String(20))
+    address = Column(String(500))
+    city = Column(String(100))
+    state = Column(String(50))
+    postal_code = Column(String(20))
+    country = Column(String(100))
+
+    # Company info
+    industry = Column(String(100))  # Law, Dentist, Medical, etc.
+    website = Column(String(500))
+    timezone = Column(String(50), default="UTC")
+
+    # Features
+    features = Column(JSONB, default={})  # Feature flags
+    settings = Column(JSONB, default={})  # Custom settings
+
+    # Status
+    is_active = Column(Boolean, default=True, index=True)
+    is_verified = Column(Boolean, default=False)
+    verification_token = Column(String(255), nullable=True)
+
+    # Billing
+    stripe_customer_id = Column(String(255), nullable=True, index=True)
+    billing_email = Column(String(255))
+    payment_method_id = Column(String(255))
+
+    # Metadata
+    logo_url = Column(String(500))
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    users = relationship("User", back_populates="tenant", cascade="all, delete-orphan")
+    phone_numbers = relationship("PhoneNumber", back_populates="tenant", cascade="all, delete-orphan")
+    calls = relationship("Call", back_populates="tenant", cascade="all, delete-orphan")
+    contacts = relationship("Contact", back_populates="tenant", cascade="all, delete-orphan")
+    appointments = relationship("Appointment", back_populates="tenant", cascade="all, delete-orphan")
+    ai_agents = relationship("AIAgent", back_populates="tenant", cascade="all, delete-orphan")
+    knowledge_base_docs = relationship("KnowledgeBaseDoc", back_populates="tenant", cascade="all, delete-orphan")
+    automations = relationship("Automation", back_populates="tenant", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index('idx_tenant_slug', 'slug'),
+        Index('idx_tenant_email', 'email'),
+        Index('idx_tenant_active', 'is_active'),
+    )
+
+
+class User(Base):
+    """User account"""
+    __tablename__ = "users"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+
+    # Auth
+    email = Column(String(255), nullable=False, index=True)
+    password_hash = Column(String(500))
+
+    # Profile
+    first_name = Column(String(100))
+    last_name = Column(String(100))
+    phone = Column(String(20))
+    avatar_url = Column(String(500))
+
+    # Role & Permissions
+    role = Column(Enum(RoleEnum), default=RoleEnum.RECEPTIONIST, index=True)
+    permissions = Column(JSONB, default={})  # Custom permissions
+
+    # Auth Settings
+    is_active = Column(Boolean, default=True, index=True)
+    email_verified = Column(Boolean, default=False)
+    requires_password_change = Column(Boolean, default=False)
+
+    # 2FA
+    two_factor_enabled = Column(Boolean, default=False)
+    two_factor_secret = Column(String(255), nullable=True)
+
+    # Session
+    last_login = Column(DateTime, nullable=True)
+    login_attempts = Column(Integer, default=0)
+    locked_until = Column(DateTime, nullable=True)
+
+    # Metadata
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    tenant = relationship("Tenant", back_populates="users")
+    api_keys = relationship("APIKey", back_populates="user", cascade="all, delete-orphan")
+    audit_logs = relationship("AuditLog", back_populates="user", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        UniqueConstraint('tenant_id', 'email', name='uq_user_tenant_email'),
+        Index('idx_user_tenant_email', 'tenant_id', 'email'),
+        Index('idx_user_active', 'is_active'),
+    )
+
+
+# ==================== Phone & Call Models ====================
+
+class PhoneNumber(Base):
+    """Phone number associated with tenant"""
+    __tablename__ = "phone_numbers"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+
+    # Phone details
+    number = Column(String(20), nullable=False)
+    country = Column(String(2))
+    area_code = Column(String(10))
+    is_verified = Column(Boolean, default=False)
+
+    # Provider
+    provider = Column(String(50), default="twilio")  # twilio, telnyx, etc.
+    provider_phone_id = Column(String(255), nullable=True)
+
+    # Configuration
+    ai_agent_id = Column(UUID(as_uuid=True), ForeignKey("ai_agents.id"), nullable=True)
+    forwarding_number = Column(String(20), nullable=True)
+    voicemail_enabled = Column(Boolean, default=True)
+    recording_enabled = Column(Boolean, default=True)
+
+    # Status
+    is_active = Column(Boolean, default=True, index=True)
+
+    # Metadata
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    tenant = relationship("Tenant", back_populates="phone_numbers")
+    ai_agent = relationship("AIAgent", back_populates="phone_numbers")
+    calls = relationship("Call", back_populates="phone_number")
+
+    __table_args__ = (
+        UniqueConstraint('tenant_id', 'number', name='uq_phone_tenant_number'),
+        Index('idx_phone_active', 'is_active'),
+    )
+
+
+class Call(Base):
+    """Phone call record"""
+    __tablename__ = "calls"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    phone_number_id = Column(UUID(as_uuid=True), ForeignKey("phone_numbers.id"), nullable=True, index=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id"), nullable=True, index=True)
+    ai_agent_id = Column(UUID(as_uuid=True), ForeignKey("ai_agents.id"), nullable=True, index=True)
+
+    # Call Details
+    call_sid = Column(String(255), nullable=True, index=True)  # Twilio SID
+    from_number = Column(String(20))
+    to_number = Column(String(20))
+    direction = Column(String(20))  # inbound, outbound
+
+    # Call Status
+    status = Column(Enum(CallStatusEnum), default=CallStatusEnum.INCOMING, index=True)
+
+    # Duration
+    started_at = Column(DateTime, nullable=True, index=True)
+    ended_at = Column(DateTime, nullable=True)
+    duration_seconds = Column(Integer, default=0)
+
+    # Recording & Transcription
+    recording_url = Column(String(500), nullable=True)
+    recording_duration = Column(Integer, nullable=True)
+    transcript = Column(Text, nullable=True)
+    transcript_confidence = Column(Float, nullable=True)
+
+    # AI Processing
+    summary = Column(Text, nullable=True)
+    sentiment = Column(String(50))  # positive, neutral, negative
+    intent = Column(String(255), nullable=True)
+    entities = Column(JSONB, default={})
+
+    # Call Analysis
+    lead_score = Column(Float, nullable=True)
+    appointment_scheduled = Column(Boolean, default=False)
+    call_outcome = Column(String(100), nullable=True)  # booked, qualified, transferred, etc.
+
+    # Metadata
+    metadata = Column(JSONB, default={})
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    tenant = relationship("Tenant", back_populates="calls")
+    phone_number = relationship("PhoneNumber", back_populates="calls")
+    contact = relationship("Contact", back_populates="calls")
+    ai_agent = relationship("AIAgent", back_populates="calls")
+
+    __table_args__ = (
+        Index('idx_call_tenant_date', 'tenant_id', 'started_at'),
+        Index('idx_call_status', 'status'),
+        Index('idx_call_contact', 'contact_id'),
+    )
+
+
+# ==================== CRM Models ====================
+
+class Contact(Base):
+    """CRM Contact"""
+    __tablename__ = "contacts"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    company_id = Column(UUID(as_uuid=True), ForeignKey("companies.id"), nullable=True, index=True)
+
+    # Contact Info
+    first_name = Column(String(100), nullable=False, index=True)
+    last_name = Column(String(100), index=True)
+    email = Column(String(255), index=True)
+    phone = Column(String(20), index=True)
+
+    # Details
+    job_title = Column(String(100))
+    department = Column(String(100))
+    address = Column(String(500))
+    city = Column(String(100))
+    state = Column(String(50))
+    postal_code = Column(String(20))
+    country = Column(String(100))
+
+    # Lead Info
+    lead_status = Column(String(50))  # new, qualified, unqualified, junk
+    lead_score = Column(Float, default=0)
+    source = Column(String(100))  # call, email, form, etc.
+    priority = Column(String(50))  # high, medium, low
+
+    # Tags & Custom Fields
+    tags = Column(ARRAY(String), default=[])
+    custom_fields = Column(JSONB, default={})
+
+    # Status
+    is_active = Column(Boolean, default=True, index=True)
+    last_contacted = Column(DateTime, nullable=True)
+    next_follow_up = Column(DateTime, nullable=True)
+
+    # Metadata
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    tenant = relationship("Tenant", back_populates="contacts")
+    company = relationship("Company", back_populates="contacts")
+    calls = relationship("Call", back_populates="contact")
+    appointments = relationship("Appointment", back_populates="contact")
+
+    __table_args__ = (
+        Index('idx_contact_tenant_email', 'tenant_id', 'email'),
+        Index('idx_contact_tenant_phone', 'tenant_id', 'phone'),
+        Index('idx_contact_lead_status', 'lead_status'),
+    )
+
+
+class Company(Base):
+    """CRM Company"""
+    __tablename__ = "companies"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+
+    # Company Info
+    name = Column(String(255), nullable=False, index=True)
+    industry = Column(String(100))
+    website = Column(String(500))
+    phone = Column(String(20))
+    email = Column(String(255))
+
+    # Details
+    address = Column(String(500))
+    city = Column(String(100))
+    state = Column(String(50))
+    postal_code = Column(String(20))
+    country = Column(String(100))
+
+    # Business Info
+    employee_count = Column(Integer)
+    annual_revenue = Column(Float)
+
+    # Tags & Custom Fields
+    tags = Column(ARRAY(String), default=[])
+    custom_fields = Column(JSONB, default={})
+
+    # Status
+    is_active = Column(Boolean, default=True, index=True)
+
+    # Metadata
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    contacts = relationship("Contact", back_populates="company", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index('idx_company_tenant_name', 'tenant_id', 'name'),
+    )
+
+
+# ==================== Appointment Models ====================
+
+class Appointment(Base):
+    """Scheduled appointment"""
+    __tablename__ = "appointments"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id"), nullable=False, index=True)
+
+    # Appointment Details
+    title = Column(String(255), nullable=False)
+    description = Column(Text)
+
+    # Date & Time
+    start_time = Column(DateTime, nullable=False, index=True)
+    end_time = Column(DateTime, nullable=False)
+    timezone = Column(String(50), default="UTC")
+
+    # Status
+    status = Column(Enum(AppointmentStatusEnum), default=AppointmentStatusEnum.SCHEDULED, index=True)
+
+    # Calendar
+    calendar_provider = Column(String(50))  # google, outlook, apple
+    calendar_event_id = Column(String(255), nullable=True)
+
+    # Attendees
+    assigned_to = Column(String(100), nullable=True)
+    attendees = Column(ARRAY(String), default=[])
+
+    # Metadata
+    metadata = Column(JSONB, default={})
+    reminder_sent = Column(Boolean, default=False)
+
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    tenant = relationship("Tenant", back_populates="appointments")
+    contact = relationship("Contact", back_populates="appointments")
+
+    __table_args__ = (
+        Index('idx_appointment_tenant_start', 'tenant_id', 'start_time'),
+        Index('idx_appointment_status', 'status'),
+    )
+
+
+# ==================== AI Agent Models ====================
+
+class AIAgent(Base):
+    """AI Receptionist Agent"""
+    __tablename__ = "ai_agents"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+
+    # Agent Details
+    name = Column(String(255), nullable=False, index=True)
+    description = Column(Text)
+
+    # Voice Settings
+    voice_id = Column(String(100), default="21m00Tcm4TlvDq8ikWAM")  # ElevenLabs voice
+    voice_speed = Column(Float, default=1.0)
+    voice_pitch = Column(Float, default=1.0)
+
+    # AI Configuration
+    system_prompt = Column(Text)
+    temperature = Column(Float, default=0.7)
+    max_tokens = Column(Integer, default=2000)
+    model = Column(String(50), default="gpt-4-turbo-preview")
+
+    # Behavior
+    greeting = Column(Text)
+    closing_message = Column(Text)
+    transfer_prompt = Column(Text)
+    escalation_keywords = Column(ARRAY(String), default=[])
+    forbidden_topics = Column(ARRAY(String), default=[])
+
+    # Features
+    can_book_appointments = Column(Boolean, default=True)
+    can_transfer_calls = Column(Boolean, default=True)
+    can_qualify_leads = Column(Boolean, default=True)
+    can_send_sms = Column(Boolean, default=False)
+
+    # Status
+    is_active = Column(Boolean, default=True, index=True)
+    is_trained = Column(Boolean, default=False)
+
+    # Metadata
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    tenant = relationship("Tenant", back_populates="ai_agents")
+    phone_numbers = relationship("PhoneNumber", back_populates="ai_agent")
+    calls = relationship("Call", back_populates="ai_agent")
+    knowledge_base_docs = relationship("KnowledgeBaseDoc", back_populates="ai_agent")
+
+    __table_args__ = (
+        Index('idx_agent_tenant', 'tenant_id'),
+    )
+
+
+# ==================== Knowledge Base Models ====================
+
+class KnowledgeBaseDoc(Base):
+    """Knowledge Base Document"""
+    __tablename__ = "knowledge_base_docs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    ai_agent_id = Column(UUID(as_uuid=True), ForeignKey("ai_agents.id"), nullable=True, index=True)
+
+    # Document Details
+    title = Column(String(500), nullable=False, index=True)
+    content = Column(Text)
+    source_url = Column(String(500))
+
+    # Document Type
+    document_type = Column(String(50))  # pdf, docx, website, faq, etc.
+    file_url = Column(String(500))
+
+    # Processing
+    chunks = Column(JSONB, default={})  # Text chunks for RAG
+    embeddings = Column(JSONB, default={})  # Vector embeddings
+    is_indexed = Column(Boolean, default=False)
+
+    # Metadata
+    version = Column(Integer, default=1)
+    tags = Column(ARRAY(String), default=[])
+    metadata = Column(JSONB, default={})
+
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    tenant = relationship("Tenant", back_populates="knowledge_base_docs")
+    ai_agent = relationship("AIAgent", back_populates="knowledge_base_docs")
+
+    __table_args__ = (
+        Index('idx_doc_tenant', 'tenant_id'),
+    )
+
+
+# ==================== Automation Models ====================
+
+class Automation(Base):
+    """Workflow Automation"""
+    __tablename__ = "automations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+
+    # Automation Details
+    name = Column(String(255), nullable=False)
+    description = Column(Text)
+
+    # Workflow
+    trigger = Column(String(100))  # call_ended, appointment_booked, etc.
+    trigger_config = Column(JSONB, default={})
+
+    conditions = Column(JSONB, default={})  # Filter conditions
+    actions = Column(JSONB, default={})  # Actions to execute
+
+    # Status
+    is_active = Column(Boolean, default=True, index=True)
+    is_tested = Column(Boolean, default=False)
+
+    # Stats
+    executions = Column(Integer, default=0)
+    last_executed = Column(DateTime, nullable=True)
+
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    tenant = relationship("Tenant", back_populates="automations")
+
+    __table_args__ = (
+        Index('idx_automation_tenant', 'tenant_id'),
+    )
+
+
+# ==================== Billing & API Models ====================
+
+class Subscription(Base):
+    """Tenant Subscription"""
+    __tablename__ = "subscriptions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+
+    # Plan
+    plan = Column(Enum(PlanEnum), nullable=False)
+    stripe_subscription_id = Column(String(255), nullable=True, index=True)
+
+    # Billing
+    status = Column(String(50))  # active, trialing, past_due, cancelled
+    billing_cycle_start = Column(DateTime)
+    billing_cycle_end = Column(DateTime)
+
+    # Pricing
+    amount_monthly = Column(Float)
+    currency = Column(String(3), default="USD")
+
+    # Trial
+    trial_start = Column(DateTime, nullable=True)
+    trial_end = Column(DateTime, nullable=True)
+
+    # Metadata
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    cancelled_at = Column(DateTime, nullable=True)
+
+
+class APIKey(Base):
+    """API Key for tenant"""
+    __tablename__ = "api_keys"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+
+    # Key
+    key = Column(String(255), nullable=False, unique=True, index=True)
+    key_hash = Column(String(255))
+
+    # Details
+    name = Column(String(255))
+    permissions = Column(ARRAY(String), default=[])
+
+    # Status
+    is_active = Column(Boolean, default=True, index=True)
+    last_used = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime, nullable=True)
+
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    user = relationship("User", back_populates="api_keys")
+
+
+class AuditLog(Base):
+    """Audit log for compliance"""
+    __tablename__ = "audit_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+
+    # Action
+    action = Column(String(255), nullable=False)
+    resource_type = Column(String(100))
+    resource_id = Column(String(255))
+
+    # Details
+    changes = Column(JSONB, default={})
+    ip_address = Column(String(50))
+    user_agent = Column(Text)
+
+    # Metadata
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+
+    # Relationships
+    user = relationship("User", back_populates="audit_logs")
+
+    __table_args__ = (
+        Index('idx_audit_tenant', 'tenant_id'),
+        Index('idx_audit_created', 'created_at'),
+    )

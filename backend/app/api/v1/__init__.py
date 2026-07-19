@@ -1,0 +1,22 @@
+from fastapi import APIRouter
+from app.api.v1.auth import router as auth_router
+from app.api.v1.calls import router as calls_router
+from app.api.v1.contacts import router as contacts_router
+from app.api.v1.appointments import router as appointments_router
+from app.api.v1.agents import router as agents_router
+from app.api.v1.phone_numbers import router as phone_numbers_router
+from app.api.v1.knowledge_base import router as knowledge_base_router
+from app.api.v1.analytics import router as analytics_router
+from app.api.v1.billing import router as billing_router
+
+router = APIRouter(prefix="/api/v1")
+
+router.include_router(auth_router)
+router.include_router(calls_router)
+router.include_router(contacts_router)
+router.include_router(appointments_router)
+router.include_router(agents_router)
+router.include_router(phone_numbers_router)
+router.include_router(knowledge_base_router)
+router.include_router(analytics_router)
+router.include_router(billing_router)
