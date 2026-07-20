@@ -256,7 +256,7 @@ class Call(Base):
     call_outcome = Column(String(100), nullable=True)  # booked, qualified, transferred, etc.
 
     # Metadata
-    metadata = Column(JSONB, default={})
+    call_metadata = Column(JSONB, default={})
     created_at = Column(DateTime, server_default=func.now(), index=True)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -405,7 +405,7 @@ class Appointment(Base):
     attendees = Column(ARRAY(String), default=[])
 
     # Metadata
-    metadata = Column(JSONB, default={})
+    apt_metadata = Column(JSONB, default={})
     reminder_sent = Column(Boolean, default=False)
 
     created_at = Column(DateTime, server_default=func.now(), index=True)
@@ -504,7 +504,7 @@ class KnowledgeBaseDoc(Base):
     # Metadata
     version = Column(Integer, default=1)
     tags = Column(ARRAY(String), default=[])
-    metadata = Column(JSONB, default={})
+    doc_metadata = Column(JSONB, default={})
 
     created_at = Column(DateTime, server_default=func.now(), index=True)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
