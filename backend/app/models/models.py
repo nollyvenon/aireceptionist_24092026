@@ -2,31 +2,27 @@ import uuid
 from datetime import datetime
 from sqlalchemy import (
     Column, String, Integer, Float, Boolean, DateTime, Text, JSON,
-    ForeignKey, Enum, Index, UniqueConstraint, CheckConstraint, func
+    ForeignKey, Index, UniqueConstraint, CheckConstraint, func
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 from sqlalchemy.orm import relationship
 from app.database import Base
-import enum
 
 
-class TenantEnum(str, enum.Enum):
-    """Tenant type enumeration"""
+class TenantEnum:
     STARTUP = "startup"
     SMALL_BUSINESS = "small_business"
     ENTERPRISE = "enterprise"
 
 
-class PlanEnum(str, enum.Enum):
-    """Subscription plan enumeration"""
+class PlanEnum:
     STARTER = "starter"
     PROFESSIONAL = "professional"
     BUSINESS = "business"
     ENTERPRISE = "enterprise"
 
 
-class RoleEnum(str, enum.Enum):
-    """User role enumeration"""
+class RoleEnum:
     SUPER_ADMIN = "super_admin"
     TENANT_OWNER = "tenant_owner"
     MANAGER = "manager"
@@ -36,8 +32,7 @@ class RoleEnum(str, enum.Enum):
     VIEWER = "viewer"
 
 
-class CallStatusEnum(str, enum.Enum):
-    """Call status enumeration"""
+class CallStatusEnum:
     INCOMING = "incoming"
     RINGING = "ringing"
     CONNECTED = "connected"
@@ -48,8 +43,7 @@ class CallStatusEnum(str, enum.Enum):
     FAILED = "failed"
 
 
-class AppointmentStatusEnum(str, enum.Enum):
-    """Appointment status enumeration"""
+class AppointmentStatusEnum:
     SCHEDULED = "scheduled"
     CONFIRMED = "confirmed"
     COMPLETED = "completed"
@@ -67,8 +61,8 @@ class Tenant(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
     name = Column(String(255), nullable=False, index=True)
     slug = Column(String(255), nullable=False, unique=True, index=True)
-    type = Column(Enum(TenantEnum), default=TenantEnum.SMALL_BUSINESS)
-    plan = Column(Enum(PlanEnum), default=PlanEnum.STARTER)
+    type = Column(String(50), default=TenantEnum.SMALL_BUSINESS)
+    plan = Column(String(50), default=PlanEnum.STARTER)
 
     # Contact info
     email = Column(String(255), nullable=False, unique=True, index=True)
@@ -138,7 +132,7 @@ class User(Base):
     avatar_url = Column(String(500))
 
     # Role & Permissions
-    role = Column(Enum(RoleEnum), default=RoleEnum.RECEPTIONIST, index=True)
+    role = Column(String(50), default=RoleEnum.RECEPTIONIST, index=True)
     permissions = Column(JSONB, default={})  # Custom permissions
 
     # Auth Settings
@@ -231,7 +225,7 @@ class Call(Base):
     direction = Column(String(20))  # inbound, outbound
 
     # Call Status
-    status = Column(Enum(CallStatusEnum), default=CallStatusEnum.INCOMING, index=True)
+    status = Column(String(50), default=CallStatusEnum.INCOMING, index=True)
 
     # Duration
     started_at = Column(DateTime, nullable=True, index=True)
@@ -394,7 +388,7 @@ class Appointment(Base):
     timezone = Column(String(50), default="UTC")
 
     # Status
-    status = Column(Enum(AppointmentStatusEnum), default=AppointmentStatusEnum.SCHEDULED, index=True)
+    status = Column(String(50), default=AppointmentStatusEnum.SCHEDULED, index=True)
 
     # Calendar
     calendar_provider = Column(String(50))  # google, outlook, apple
@@ -567,7 +561,7 @@ class Subscription(Base):
     tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
 
     # Plan
-    plan = Column(Enum(PlanEnum), nullable=False)
+    plan = Column(String(50), nullable=False)
     stripe_subscription_id = Column(String(255), nullable=True, index=True)
 
     # Billing

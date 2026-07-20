@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.database import get_db
-from app.models.models import User, Tenant
+from app.models.models import User, Tenant, TenantEnum, PlanEnum, RoleEnum
 from app.schemas.schemas import (
     UserRegister, UserLogin, UserResponse, TokenResponse, TenantCreate
 )

@@ -17,30 +17,14 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Create enums
-    tenanttype_enum = postgresql.ENUM('startup', 'small_business', 'enterprise', name='tenantenum')
-    tenanttype_enum.create(op.get_bind(), checkfirst=True)
-
-    plantype_enum = postgresql.ENUM('starter', 'professional', 'business', 'enterprise', name='planenum')
-    plantype_enum.create(op.get_bind(), checkfirst=True)
-
-    roletype_enum = postgresql.ENUM('super_admin', 'tenant_owner', 'manager', 'receptionist', 'sales', 'support', 'viewer', name='roleenum')
-    roletype_enum.create(op.get_bind(), checkfirst=True)
-
-    callstatus_enum = postgresql.ENUM('incoming', 'ringing', 'connected', 'on_hold', 'transferred', 'completed', 'missed', 'failed', name='callstatusenum')
-    callstatus_enum.create(op.get_bind(), checkfirst=True)
-
-    apptstatus_enum = postgresql.ENUM('scheduled', 'confirmed', 'completed', 'cancelled', 'rescheduled', 'no_show', name='appointmentstatusenum')
-    apptstatus_enum.create(op.get_bind(), checkfirst=True)
-
     # Create tenants table
     op.create_table(
         'tenants',
         sa.Column('id', postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column('name', sa.String(255), nullable=False),
         sa.Column('slug', sa.String(255), nullable=False, unique=True),
-        sa.Column('type', tenanttype_enum, nullable=False, server_default='small_business'),
-        sa.Column('plan', plantype_enum, nullable=False, server_default='starter'),
+        sa.Column('type', sa.String(50), nullable=False, server_default='small_business'),
+        sa.Column('plan', sa.String(50), nullable=False, server_default='starter'),
         sa.Column('email', sa.String(255), nullable=False, unique=True),
         sa.Column('phone', sa.String(20)),
         sa.Column('address', sa.String(500)),
@@ -80,7 +64,7 @@ def upgrade() -> None:
         sa.Column('last_name', sa.String(100)),
         sa.Column('phone', sa.String(20)),
         sa.Column('avatar_url', sa.String(500)),
-        sa.Column('role', roletype_enum, nullable=False, server_default='receptionist'),
+        sa.Column('role', sa.String(50), nullable=False, server_default='receptionist'),
         sa.Column('permissions', postgresql.JSONB(), server_default='{}'),
         sa.Column('is_active', sa.Boolean(), server_default='true'),
         sa.Column('email_verified', sa.Boolean(), server_default='false'),
@@ -233,7 +217,7 @@ def upgrade() -> None:
         sa.Column('start_time', sa.DateTime(), nullable=False),
         sa.Column('end_time', sa.DateTime(), nullable=False),
         sa.Column('timezone', sa.String(50), server_default='UTC'),
-        sa.Column('status', apptstatus_enum, server_default='scheduled'),
+        sa.Column('status', sa.String(50), server_default='scheduled'),
         sa.Column('calendar_provider', sa.String(50)),
         sa.Column('calendar_event_id', sa.String(255)),
         sa.Column('assigned_to', sa.String(100)),
@@ -261,7 +245,7 @@ def upgrade() -> None:
         sa.Column('from_number', sa.String(20)),
         sa.Column('to_number', sa.String(20)),
         sa.Column('direction', sa.String(20)),
-        sa.Column('status', callstatus_enum, server_default='incoming'),
+        sa.Column('status', sa.String(50), server_default='incoming'),
         sa.Column('started_at', sa.DateTime()),
         sa.Column('ended_at', sa.DateTime()),
         sa.Column('duration_seconds', sa.Integer(), server_default='0'),
@@ -341,7 +325,7 @@ def upgrade() -> None:
         'subscriptions',
         sa.Column('id', postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column('tenant_id', postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column('plan', plantype_enum, nullable=False),
+        sa.Column('plan', sa.String(50), nullable=False),
         sa.Column('stripe_subscription_id', sa.String(255)),
         sa.Column('status', sa.String(50)),
         sa.Column('billing_cycle_start', sa.DateTime()),

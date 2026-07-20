@@ -2,9 +2,6 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 from uuid import UUID
-from app.models.models import (
-    TenantEnum, PlanEnum, RoleEnum, CallStatusEnum, AppointmentStatusEnum
-)
 
 
 # ==================== Auth Schemas ====================
@@ -37,7 +34,7 @@ class UserLogin(BaseModel):
 
 class UserResponse(UserBase):
     id: UUID
-    role: RoleEnum
+    role: str
     is_active: bool
     email_verified: bool
     created_at: datetime
@@ -62,7 +59,7 @@ class TenantCreate(BaseModel):
     phone: Optional[str] = None
     industry: Optional[str] = None
     timezone: str = "UTC"
-    type: TenantEnum = TenantEnum.SMALL_BUSINESS
+    type: str = "small_business"
 
 
 class TenantUpdate(BaseModel):
@@ -79,8 +76,8 @@ class TenantResponse(BaseModel):
     name: str
     slug: str
     email: str
-    plan: PlanEnum
-    type: TenantEnum
+    plan: str
+    type: str
     industry: Optional[str]
     is_active: bool
     is_verified: bool
@@ -99,7 +96,7 @@ class CallCreate(BaseModel):
 
 
 class CallUpdate(BaseModel):
-    status: Optional[CallStatusEnum] = None
+    status: Optional[str] = None
     transcript: Optional[str] = None
     summary: Optional[str] = None
     sentiment: Optional[str] = None
@@ -111,7 +108,7 @@ class CallResponse(BaseModel):
     from_number: str
     to_number: str
     direction: str
-    status: CallStatusEnum
+    status: str
     duration_seconds: int
     transcript: Optional[str]
     summary: Optional[str]
@@ -195,7 +192,7 @@ class AppointmentUpdate(BaseModel):
     title: Optional[str] = None
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None
-    status: Optional[AppointmentStatusEnum] = None
+    status: Optional[str] = None
     description: Optional[str] = None
 
 
@@ -205,7 +202,7 @@ class AppointmentResponse(BaseModel):
     title: str
     start_time: datetime
     end_time: datetime
-    status: AppointmentStatusEnum
+    status: str
     timezone: str
     assigned_to: Optional[str]
     created_at: datetime
