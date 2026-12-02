@@ -76,8 +76,9 @@ class CompanyUpdate(BaseModel):
     @field_validator("name")
     @classmethod
     def _name_not_blank(cls, value: Optional[str]) -> Optional[str]:
+        # A company always has a name, so an explicit null is refused rather than written to the database.
         if value is None:
-            return None
+            raise ValueError("name must not be null")
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("name must not be blank")

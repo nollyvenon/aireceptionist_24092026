@@ -91,7 +91,7 @@ async def export_contacts(
     ).scalars().all()
     if len(rows) > EXPORT_ROW_LIMIT:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=422,
             detail=f"This workspace has more than {EXPORT_ROW_LIMIT} contacts. Export in smaller filtered sets.",
         )
     await record_audit(
@@ -129,7 +129,7 @@ async def import_contacts(
     try:
         parsed = parse_contact_csv(data.csv_text)
     except ImportFormatError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     existing_emails = {
         email.lower()

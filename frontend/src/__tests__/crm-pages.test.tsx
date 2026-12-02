@@ -197,12 +197,10 @@ describe('pipeline page', () => {
     mockPost.mockResolvedValue({ data: pipeline })
     render(<PipelinePage />)
 
-    await act(async () => {
-      fireEvent.click(await screen.findByRole('button', { name: 'Create sales pipeline' }))
-    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Create sales pipeline' }))
 
-    expect(mockPost).toHaveBeenCalledWith('/v1/pipelines', { name: 'Sales' })
     expect(await screen.findByText('Add a deal')).toBeInTheDocument()
+    expect(mockPost).toHaveBeenCalledWith('/v1/pipelines', { name: 'Sales' })
   })
 
   it('adds a deal with an optional amount', async () => {

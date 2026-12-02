@@ -209,7 +209,7 @@ async def transfer_call(
     call = await _tenant_call(db, call_id, tenant_id)
     destination = normalize_e164(to_number)
     if destination is None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="to_number must be a valid phone number")
+        raise HTTPException(status_code=422, detail="to_number must be a valid phone number")
     try:
         await transfer_live_call(db, call, destination)
     except CallNotLiveError as exc:

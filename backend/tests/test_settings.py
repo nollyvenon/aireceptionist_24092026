@@ -106,7 +106,8 @@ def test_development_never_allows_wildcard_cors_or_skips_trusted_hosts() -> None
         "from app.main import app\n"
         "cors = [m for m in app.user_middleware if m.cls.__name__ == 'CORSMiddleware'][0]\n"
         "trusted = any(m.cls.__name__ == 'TrustedHostMiddleware' for m in app.user_middleware)\n"
-        "print(json.dumps({'origins': cors.options['allow_origins'], 'trusted': trusted}))\n"
+        "args = getattr(cors, 'kwargs', None) or cors.options\n"
+        "print(json.dumps({'origins': args['allow_origins'], 'trusted': trusted}))\n"
     )
     result = _run(code, _settings_env(ENVIRONMENT="development"))
 
