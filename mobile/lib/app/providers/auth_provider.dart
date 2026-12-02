@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voicedesk_mobile/core/services/api_client.dart';
 
@@ -6,11 +7,13 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
 });
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  final _apiClient = ApiClient();
-
-  AuthNotifier() : super(const AuthState.initial()) {
+  AuthNotifier({ApiClient? apiClient})
+      : _apiClient = apiClient ?? ApiClient(),
+        super(const AuthState.initial()) {
     _checkAuth();
   }
+
+  final ApiClient _apiClient;
 
   Future<void> _checkAuth() async {
     final token = await _apiClient.getToken();
@@ -31,7 +34,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await _apiClient.setToken(token);
       state = AuthState.authenticated(token);
     } catch (e) {
-      state = AuthState.error(e.toString());
+      state = AuthState.error(_errorMessage(e, 'Sign-in failed. Check your connection and try again.'));
     }
   }
 
@@ -47,7 +50,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await _apiClient.setToken(token);
       state = AuthState.authenticated(token);
     } catch (e) {
-      state = AuthState.error(e.toString());
+      state = AuthState.error(_errorMessage(e, 'Registration failed. Check your connection and try again.'));
     }
   }
 
@@ -55,6 +58,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _apiClient.clearToken();
     state = const AuthState.initial();
   }
+}
+
+/// Shows the server's own message when it gave one (for example "Invalid email or password").
+/// Anything else gets the fallback, so transport and exception text never reach the screen.
+String _errorMessage(Object error, String fallback) {
+  if (error is DioException) {
+    final data = error.response?.data;
+    if (data is Map && data['detail'] is String) {
+      return data['detail'] as String;
+    }
+  }
+  return fallback;
 }
 
 sealed class AuthState {
@@ -73,10 +88,12 @@ sealed class AuthState {
     R Function(String message)? error,
   }) {
     return switch (this) {
-      AuthInitial() => initial?.call() ?? orElse(),
-      AuthLoading() => loading?.call() ?? orElse(),
-      AuthAuthenticated(:final token) => authenticated?.call(token) ?? orElse(),
-      AuthError(:final message) => error?.call(message) ?? orElse(),
+      // Decide by whether a callback was supplied, not by its result: a callback may
+      // legitimately return null (for example, to disable a button while loading).
+      AuthInitial() => initial != null ? initial() : orElse(),
+      AuthLoading() => loading != null ? loading() : orElse(),
+      AuthAuthenticated(:final token) => authenticated != null ? authenticated(token) : orElse(),
+      AuthError(:final message) => error != null ? error(message) : orElse(),
     };
   }
 

@@ -5,14 +5,15 @@ from uuid import UUID
 
 from app.database import get_db
 from app.models.models import User, Subscription, Tenant
-from app.security.security import get_current_user, get_current_tenant_id
+from app.security.permissions import BILLING_ADMIN_ROLES, BILLING_READ_ROLES
+from app.security.security import get_current_tenant_id, require_role
 
 router = APIRouter(prefix="/billing", tags=["Billing"])
 
 
 @router.get("/subscription")
 async def get_subscription(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(*BILLING_READ_ROLES)),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -48,7 +49,7 @@ async def get_subscription(
 @router.post("/upgrade")
 async def upgrade_plan(
     new_plan: str,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(*BILLING_ADMIN_ROLES)),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -83,17 +84,19 @@ async def upgrade_plan(
 
 @router.get("/usage")
 async def get_usage(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(*BILLING_READ_ROLES)),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Get current usage metrics"""
+    from datetime import datetime, timezone
     from sqlalchemy import func
     from app.models.models import Call
 
     # Count calls this month
-    from datetime import datetime, timedelta
-    start_of_month = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    start_of_month = datetime.now(timezone.utc).replace(
+        day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=None
+    )
 
     calls_result = await db.execute(
         select(func.count(Call.id)).where(
@@ -115,7 +118,7 @@ async def get_usage(
 
 @router.post("/cancel")
 async def cancel_subscription(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(*BILLING_ADMIN_ROLES)),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):

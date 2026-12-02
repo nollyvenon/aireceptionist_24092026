@@ -1,4 +1,6 @@
-version: '3.8'
+# Local development stack.
+# Secrets come from a root-level .env file (copy .env.example and fill it in).
+# Compose stops with an error if POSTGRES_PASSWORD, SECRET_KEY or PROVIDER_ENCRYPTION_KEY is missing.
 
 services:
   # PostgreSQL Database
@@ -7,19 +9,19 @@ services:
     container_name: voicedesk_db
     environment:
       POSTGRES_USER: voicedesk
-      POSTGRES_PASSWORD: dev_password_change_in_prod
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: voicedesk_ai
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U voicedesk"]
+      test: ["CMD-SHELL", "pg_isready -U voicedesk -d voicedesk_ai"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # Redis Cache
+  # Redis (background-job broker, used from Phase 5)
   redis:
     image: redis:7-alpine
     container_name: voicedesk_redis
@@ -31,17 +33,20 @@ services:
       timeout: 5s
       retries: 5
 
-  # FastAPI Backend
+  # FastAPI Backend: applies migrations, then starts the dev server
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: voicedesk_backend
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     environment:
-      DATABASE_URL: postgresql://voicedesk:dev_password_change_in_prod@postgres:5432/voicedesk_ai
-      REDIS_URL: redis://redis:6379
       ENVIRONMENT: development
+      DATABASE_URL: postgresql://voicedesk:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/voicedesk_ai
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      PROVIDER_ENCRYPTION_KEY: ${PROVIDER_ENCRYPTION_KEY:?set PROVIDER_ENCRYPTION_KEY in .env}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      REDIS_URL: redis://redis:6379
     ports:
       - "8000:8000"
     volumes:
@@ -56,6 +61,27 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # Background worker: runs queued jobs (call summaries, recording purges, retention).
+  # It starts after the backend is healthy, so migrations have already been applied.
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: voicedesk_worker
+    command: python -m app.worker
+    environment:
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql://voicedesk:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/voicedesk_ai
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      PROVIDER_ENCRYPTION_KEY: ${PROVIDER_ENCRYPTION_KEY:?set PROVIDER_ENCRYPTION_KEY in .env}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - ./backend:/app
+    depends_on:
+      backend:
+        condition: service_healthy
 
   # Next.js Frontend
   frontend:

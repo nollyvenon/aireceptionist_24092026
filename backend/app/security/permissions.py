@@ -1,0 +1,28 @@
+"""Tenant role matrix.
+
+Reads are open to every authenticated member of the tenant. Writes, deletes,
+configuration and billing are restricted to the role sets below. super_admin is
+a platform role with no tenant-scoped permissions here; the platform admin
+surface is separate.
+"""
+
+from app.models.models import RoleEnum
+
+# Staff who create and edit day-to-day records.
+WRITE_ROLES = (
+    RoleEnum.TENANT_OWNER,
+    RoleEnum.MANAGER,
+    RoleEnum.RECEPTIONIST,
+    RoleEnum.SALES,
+    RoleEnum.SUPPORT,
+)
+
+# Deleting records is limited to managers and owners.
+DELETE_ROLES = (RoleEnum.TENANT_OWNER, RoleEnum.MANAGER)
+
+# Configuration of the AI receptionist and its phone numbers.
+CONFIG_ROLES = (RoleEnum.TENANT_OWNER, RoleEnum.MANAGER)
+
+# Billing: owners change the plan or cancel; owners and managers can view it.
+BILLING_ADMIN_ROLES = (RoleEnum.TENANT_OWNER,)
+BILLING_READ_ROLES = (RoleEnum.TENANT_OWNER, RoleEnum.MANAGER)

@@ -8,6 +8,10 @@ from app.api.v1.phone_numbers import router as phone_numbers_router
 from app.api.v1.knowledge_base import router as knowledge_base_router
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.billing import router as billing_router
+from app.api.v1.providers import router as providers_router
+from app.api.v1.receptionist import router as receptionist_router
+from app.api.v1.consents import router as consents_router
+from app.api.v1.telephony import router as telephony_router
 
 router = APIRouter(prefix="/api/v1")
 
@@ -20,3 +24,7 @@ router.include_router(phone_numbers_router)
 router.include_router(knowledge_base_router)
 router.include_router(analytics_router)
 router.include_router(billing_router)
+router.include_router(providers_router)
+router.include_router(receptionist_router)
+router.include_router(consents_router)
+router.include_router(telephony_router)

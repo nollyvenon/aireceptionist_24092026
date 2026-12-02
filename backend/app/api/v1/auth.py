@@ -1,18 +1,34 @@
-from fastapi import APIRouter, HTTPException, status, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+import logging
+from datetime import datetime, timezone
 
+from fastapi import APIRouter, HTTPException, status, Depends
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
 from app.database import get_db
-from app.models.models import User, Tenant, TenantEnum, PlanEnum, RoleEnum
+from app.models.models import PlanEnum, RoleEnum, Tenant, TenantEnum, User
 from app.schemas.schemas import (
-    UserRegister, UserLogin, UserResponse, TokenResponse, TenantCreate
+    RefreshTokenRequest, TokenResponse, UserLogin, UserRegister, UserResponse
 )
 from app.security.security import (
-    hash_password, verify_password, create_access_token, create_refresh_token,
-    get_current_user
+    REFRESH_TOKEN_TYPE,
+    create_access_token,
+    create_refresh_token,
+    credentials_exception,
+    decode_token,
+    get_current_user,
+    hash_password,
+    load_active_user,
+    verify_password,
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+logger = logging.getLogger(__name__)
+
+
+def _access_expires_in() -> int:
+    return settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
 
 
 @router.post("/register", response_model=TokenResponse)
@@ -41,8 +57,8 @@ async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
             name=data.tenant_name,
             slug=data.tenant_slug,
             email=data.email,
-            type="small_business",
-            plan="starter"
+            type=TenantEnum.SMALL_BUSINESS,
+            plan=PlanEnum.STARTER,
         )
         db.add(tenant)
         await db.flush()
@@ -54,7 +70,7 @@ async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
             password_hash=hash_password(data.password),
             first_name=data.first_name,
             last_name=data.last_name,
-            role="tenant_owner",
+            role=RoleEnum.TENANT_OWNER,
             email_verified=False,
         )
         db.add(user)
@@ -68,14 +84,16 @@ async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
         return TokenResponse(
             access_token=access_token,
             refresh_token=refresh_token,
-            expires_in=30 * 60,
+            expires_in=_access_expires_in(),
         )
 
-    except Exception as e:
+    except Exception:
         await db.rollback()
+        # Full detail stays in the server log. The client gets a generic message.
+        logger.exception("Registration failed for tenant slug %s", data.tenant_slug)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Registration failed: {str(e)}"
+            detail="Registration failed. Please try again."
         )
 
 
@@ -100,18 +118,25 @@ async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
             detail="Account is inactive"
         )
 
+    tenant = await db.get(Tenant, user.tenant_id)
+    if tenant is None or not tenant.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is inactive"
+        )
+
     # Create tokens
     access_token = create_access_token(data={"sub": str(user.id)})
     refresh_token = create_refresh_token(data={"sub": str(user.id)})
 
     # Update last login
-    user.last_login = __import__("datetime").datetime.utcnow()
+    user.last_login = datetime.now(timezone.utc).replace(tzinfo=None)
     await db.commit()
 
     return TokenResponse(
         access_token=access_token,
         refresh_token=refresh_token,
-        expires_in=30 * 60,
+        expires_in=_access_expires_in(),
     )
 
 
@@ -122,12 +147,14 @@ async def get_me(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/refresh", response_model=TokenResponse)
-async def refresh(
-    current_user: User = Depends(get_current_user),
-):
-    """Refresh access token"""
-    access_token = create_access_token(data={"sub": str(current_user.id)})
+async def refresh(data: RefreshTokenRequest, db: AsyncSession = Depends(get_db)):
+    """Exchange a valid refresh token for a new access token."""
+    payload = decode_token(data.refresh_token, REFRESH_TOKEN_TYPE)
+    user = await load_active_user(db, payload["sub"])
+    if user is None:
+        raise credentials_exception()
+    access_token = create_access_token(data={"sub": str(user.id)})
     return TokenResponse(
         access_token=access_token,
-        expires_in=30 * 60,
+        expires_in=_access_expires_in(),
     )

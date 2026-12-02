@@ -1,20 +1,27 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.models import Call, Appointment, Contact
 from app.services.ai_service import AIService
-from app.services.knowledge_base_service import KnowledgeBaseService
+from app.services.clock import utc_now
+from app.services.provider_errors import ProviderNotConfiguredError
 
 logger = logging.getLogger(__name__)
-ai_service = AIService()
 
 
 class CallService:
-    def __init__(self, db: AsyncSession, tenant_id: UUID):
+    def __init__(self, db: AsyncSession, tenant_id: UUID, ai_service: AIService | None = None):
+        """ai_service is the workspace's own OpenAI client. Transcript analysis needs it, so a missing client is an error."""
         self.db = db
         self.tenant_id = tenant_id
+        self.ai_service = ai_service
+
+    def _ai(self) -> AIService:
+        if self.ai_service is None:
+            raise ProviderNotConfiguredError("OpenAI is not connected for this workspace. Add it under Settings > Providers.")
+        return self.ai_service
 
     async def create_call(
         self,
@@ -32,7 +39,7 @@ class CallService:
             direction="inbound",
             status="incoming",
             call_sid=call_sid,
-            started_at=datetime.utcnow()
+            started_at=utc_now()
         )
         self.db.add(call)
         await self.db.commit()
@@ -73,7 +80,7 @@ class CallService:
             raise ValueError("Call not found")
 
         call.status = "completed"
-        call.ended_at = datetime.utcnow()
+        call.ended_at = utc_now()
         if call.started_at:
             call.duration_seconds = int((call.ended_at - call.started_at).total_seconds())
         if recording_url:
@@ -98,16 +105,16 @@ class CallService:
         call.transcript = transcript
 
         # Extract intent
-        intent_data = ai_service.extract_intent(transcript)
+        intent_data = self._ai().extract_intent(transcript)
         call.intent = intent_data.get("intent")
         call.entities = intent_data.get("entities", {})
 
         # Detect sentiment
-        sentiment_data = ai_service.detect_sentiment(transcript)
+        sentiment_data = self._ai().detect_sentiment(transcript)
         call.sentiment = sentiment_data.get("sentiment")
 
         # Generate summary
-        summary = ai_service.generate_call_summary(transcript)
+        summary = self._ai().generate_call_summary(transcript)
         call.summary = summary
 
         await self.db.commit()
@@ -125,7 +132,7 @@ class CallService:
             raise ValueError("Call or transcript not found")
 
         # Qualify lead
-        qualification = ai_service.qualify_lead(call.transcript)
+        qualification = self._ai().qualify_lead(call.transcript)
         call.lead_score = qualification.get("lead_score", 0)
         call.call_outcome = qualification.get("qualification_status")
 
@@ -176,9 +183,7 @@ class CallService:
             contact_id=contact_id,
             title="Appointment from Call",
             start_time=appointment_time,
-            end_time=datetime.fromtimestamp(
-                appointment_time.timestamp() + 3600  # 1 hour default
-            ),
+            end_time=appointment_time + timedelta(hours=1),  # 1 hour default, in the same wall-clock time
             status="scheduled"
         )
 
@@ -191,10 +196,9 @@ class CallService:
 
     async def get_call_analytics(self, days: int = 30) -> dict:
         """Get call analytics"""
-        from datetime import timedelta
         from sqlalchemy import func
 
-        start_date = datetime.utcnow() - timedelta(days=days)
+        start_date = utc_now() - timedelta(days=days)
 
         result = await self.db.execute(
             select(func.count(Call.id)).where(

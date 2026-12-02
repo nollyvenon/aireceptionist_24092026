@@ -1,7 +1,10 @@
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { isFeatureEnabled } from '@/lib/features'
 
 export default function Home() {
+  const showLegalLinks = isFeatureEnabled('legalPages')
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-between p-24 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
       <div className="z-10 w-full max-w-5xl items-center justify-between font-mono">
@@ -66,14 +69,19 @@ export default function Home() {
           {/* Footer */}
           <div className="mt-16 border-t border-slate-700 pt-8 w-full flex justify-center">
             <p className="text-gray-500 text-sm">
-              © 2024 VoiceDesk AI. All rights reserved. |{' '}
-              <Link href="#" className="text-blue-500 hover:text-blue-400">
-                Privacy
-              </Link>
-              {' '} |{' '}
-              <Link href="#" className="text-blue-500 hover:text-blue-400">
-                Terms
-              </Link>
+              © 2024 VoiceDesk AI. All rights reserved.
+              {showLegalLinks && (
+                <>
+                  {' | '}
+                  <Link href="/privacy" className="text-blue-500 hover:text-blue-400">
+                    Privacy
+                  </Link>
+                  {' | '}
+                  <Link href="/terms" className="text-blue-500 hover:text-blue-400">
+                    Terms
+                  </Link>
+                </>
+              )}
             </p>
           </div>
         </div>

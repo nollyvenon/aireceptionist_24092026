@@ -1,29 +1,56 @@
 'use client'
 
-import { ReactNode } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
+import { FeatureKey, isFeatureEnabled } from '@/lib/features'
 
-const MENU_ITEMS = [
+interface MenuItem {
+  href: string
+  label: string
+  icon: string
+  feature?: FeatureKey
+}
+
+// Entries with a feature flag are hidden until their page exists.
+const MENU_ITEMS: MenuItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: '📊' },
   { href: '/dashboard/calls', label: 'Calls', icon: '📞' },
   { href: '/dashboard/contacts', label: 'Contacts', icon: '👥' },
   { href: '/dashboard/appointments', label: 'Appointments', icon: '📅' },
   { href: '/dashboard/agents', label: 'AI Agents', icon: '🤖' },
-  { href: '/dashboard/knowledge-base', label: 'Knowledge Base', icon: '📚' },
-  { href: '/dashboard/automations', label: 'Automations', icon: '⚙️' },
-  { href: '/dashboard/analytics', label: 'Analytics', icon: '📈' },
+  { href: '/dashboard/knowledge-base', label: 'Knowledge Base', icon: '📚', feature: 'knowledgeBase' },
+  { href: '/dashboard/automations', label: 'Automations', icon: '⚙️', feature: 'automations' },
+  { href: '/dashboard/analytics', label: 'Analytics', icon: '📈', feature: 'analytics' },
   { href: '/dashboard/settings', label: 'Settings', icon: '⚙️' },
+  { href: '/dashboard/settings/providers', label: 'Providers', icon: '🔌' },
 ]
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter()
+  const [authorized, setAuthorized] = useState(false)
+
+  // Client-side guard: send visitors without a stored token to sign-in.
+  // The API still enforces authentication on every request.
+  useEffect(() => {
+    if (!localStorage.getItem('token')) {
+      router.replace('/auth/login')
+      return
+    }
+    setAuthorized(true)
+  }, [router])
 
   const handleLogout = () => {
     localStorage.removeItem('token')
     router.push('/auth/login')
   }
+
+  if (!authorized) {
+    return null
+  }
+
+  const visibleItems = MENU_ITEMS.filter(item => !item.feature || isFeatureEnabled(item.feature))
 
   return (
     <div className="flex h-screen bg-background">
@@ -36,7 +63,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="p-4 space-y-2">
-          {MENU_ITEMS.map(item => (
+          {visibleItems.map(item => (
             <Link
               key={item.href}
               href={item.href}

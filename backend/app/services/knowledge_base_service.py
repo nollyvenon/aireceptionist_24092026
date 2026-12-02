@@ -1,22 +1,27 @@
 import logging
-from typing import List, Tuple
+from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from uuid import UUID
-import json
 
 from app.models.models import KnowledgeBaseDoc
 from app.services.ai_service import AIService
+from app.services.provider_errors import ProviderNotConfiguredError
 
 logger = logging.getLogger(__name__)
 
-ai_service = AIService()
-
 
 class KnowledgeBaseService:
-    def __init__(self, db: AsyncSession, tenant_id: UUID):
+    def __init__(self, db: AsyncSession, tenant_id: UUID, ai_service: AIService | None = None):
+        """ai_service is the workspace's own OpenAI client. Embeddings need it, so a missing client is an error."""
         self.db = db
         self.tenant_id = tenant_id
+        self.ai_service = ai_service
+
+    def _ai(self) -> AIService:
+        if self.ai_service is None:
+            raise ProviderNotConfiguredError("OpenAI is not connected for this workspace. Add it under Settings > Providers.")
+        return self.ai_service
 
     async def add_document(
         self,
@@ -30,11 +35,11 @@ class KnowledgeBaseService:
         """Add document to knowledge base"""
         try:
             # Create embeddings for content
-            embedding = ai_service.create_embeddings(content)
+            embedding = self._ai().create_embeddings(content)
 
             # Chunk content (simple chunking for now)
             chunks = self._chunk_text(content)
-            chunk_embeddings = ai_service.create_embeddings_batch(chunks)
+            chunk_embeddings = self._ai().create_embeddings_batch(chunks)
 
             doc = KnowledgeBaseDoc(
                 tenant_id=self.tenant_id,
@@ -71,13 +76,13 @@ class KnowledgeBaseService:
         """Search knowledge base using semantic similarity"""
         try:
             # Get query embedding
-            query_embedding = ai_service.create_embeddings(query)
+            query_embedding = self._ai().create_embeddings(query)
 
             # Fetch all documents for this tenant
             result = await self.db.execute(
                 select(KnowledgeBaseDoc).where(
                     KnowledgeBaseDoc.tenant_id == self.tenant_id,
-                    KnowledgeBaseDoc.is_indexed == True
+                    KnowledgeBaseDoc.is_indexed.is_(True)
                 )
             )
             docs = result.scalars().all()
@@ -108,9 +113,12 @@ class KnowledgeBaseService:
             results.sort(key=lambda x: x["similarity"], reverse=True)
             return results[:top_k]
 
+        except ProviderNotConfiguredError:
+            raise
         except Exception as e:
             logger.error(f"Error searching KB: {e}")
             return []
+
 
     async def get_context_for_prompt(self, query: str, context_count: int = 3) -> str:
         """Get context from KB for AI prompt"""
@@ -126,6 +134,8 @@ class KnowledgeBaseService:
 
             return "\n---\n".join(context_parts)
 
+        except ProviderNotConfiguredError:
+            raise
         except Exception as e:
             logger.error(f"Error getting KB context: {e}")
             return ""
@@ -155,9 +165,9 @@ class KnowledgeBaseService:
             if content:
                 doc.content = content
                 # Re-embed content
-                embedding = ai_service.create_embeddings(content)
+                embedding = self._ai().create_embeddings(content)
                 chunks = self._chunk_text(content)
-                chunk_embeddings = ai_service.create_embeddings_batch(chunks)
+                chunk_embeddings = self._ai().create_embeddings_batch(chunks)
                 doc.embeddings = {
                     "document": embedding,
                     "chunks": chunk_embeddings,

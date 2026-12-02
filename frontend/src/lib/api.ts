@@ -23,8 +23,10 @@ api.interceptors.response.use(
   (response) => response,
   (error: AxiosError) => {
     if (error.response?.status === 401) {
-      typeof window !== 'undefined' && localStorage.removeItem('token')
-      typeof window !== 'undefined' && window.location.href = '/auth/login'
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('token')
+        window.location.href = '/auth/login'
+      }
     }
     return Promise.reject(error)
   }

@@ -1,5 +1,5 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator
-from typing import Optional, List, Dict, Any
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from typing import Optional, List, Dict
 from datetime import datetime
 from uuid import UUID
 
@@ -12,6 +12,11 @@ class UserBase(BaseModel):
     last_name: Optional[str] = None
 
 
+# bcrypt uses only the first 72 bytes of a password and ignores the rest, so longer
+# passwords are refused at registration rather than silently truncated.
+PASSWORD_MAX_BYTES = 72
+
+
 class UserRegister(UserBase):
     password: str = Field(min_length=8)
     tenant_name: str
@@ -20,6 +25,8 @@ class UserRegister(UserBase):
     @field_validator("password")
     @classmethod
     def validate_password(cls, v):
+        if len(v.encode("utf-8")) > PASSWORD_MAX_BYTES:
+            raise ValueError(f"Password must be at most {PASSWORD_MAX_BYTES} bytes")
         if not any(c.isupper() for c in v):
             raise ValueError("Password must contain uppercase letter")
         if not any(c.isdigit() for c in v):
@@ -32,6 +39,10 @@ class UserLogin(BaseModel):
     password: str
 
 
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
+
+
 class UserResponse(UserBase):
     id: UUID
     role: str
@@ -39,8 +50,7 @@ class UserResponse(UserBase):
     email_verified: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TokenResponse(BaseModel):
@@ -83,8 +93,7 @@ class TenantResponse(BaseModel):
     is_verified: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ==================== Call Schemas ====================
@@ -119,8 +128,7 @@ class CallResponse(BaseModel):
     ended_at: Optional[datetime]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CallListResponse(BaseModel):
@@ -165,8 +173,7 @@ class ContactResponse(BaseModel):
     is_active: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ContactListResponse(BaseModel):
@@ -207,8 +214,7 @@ class AppointmentResponse(BaseModel):
     assigned_to: Optional[str]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AppointmentListResponse(BaseModel):
@@ -256,8 +262,7 @@ class AIAgentResponse(BaseModel):
     is_trained: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ==================== Phone Number Schemas ====================
@@ -279,8 +284,7 @@ class PhoneNumberResponse(BaseModel):
     ai_agent_id: Optional[UUID]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ==================== Knowledge Base Schemas ====================
@@ -303,8 +307,7 @@ class KnowledgeBaseDocResponse(BaseModel):
     tags: List[str]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class KnowledgeBaseDocListResponse(BaseModel):

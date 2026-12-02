@@ -1,11 +1,15 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 import logging
 
+from sqlalchemy import text
+
+from app.api.v1 import router as api_v1_router
 from app.config import settings
-from app.database import Base, async_engine
+from app.database import async_engine
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -16,18 +20,19 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     # Startup
     logger.info("Starting VoiceDesk AI...")
+    engine = app.state.engine
     try:
-        # Create tables if they don't exist
-        async with async_engine.begin() as conn:
-            # Uncomment for development - creates tables from models
-            # await conn.run_sync(Base.metadata.create_all)
-            pass
+        # The schema is managed by Alembic. The container start command runs
+        # `alembic upgrade head` before the server starts.
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
         logger.info("Database connected successfully")
     except Exception as e:
-        logger.warning(f"Database connection failed (expected for testing): {e}")
+        logger.warning("Database connection check failed at startup: %s", e)
     logger.info("VoiceDesk AI started successfully")
     yield
-    # Shutdown
+    # Shutdown: close pooled connections while the loop that opened them is still running.
+    await engine.dispose()
     logger.info("Shutting down VoiceDesk AI...")
 
 
@@ -42,21 +47,31 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Middleware: CORS
+# The engine the lifespan checks and disposes. Tests substitute a non-pooling engine so
+# that no connection outlives the event loop TestClient creates for each lifespan.
+app.state.engine = async_engine
+
+# Middleware: CORS. Origins come only from settings; a wildcard is rejected at config load.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS if not settings.DEBUG else ["*"],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
-# Middleware: Trusted Hosts
-if not settings.DEBUG:
-    app.add_middleware(
-        TrustedHostMiddleware,
-        allowed_hosts=["voicedesk.ai", "*.voicedesk.ai"],
-    )
+# Middleware: Trusted Hosts. Always enforced, in every environment.
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=settings.ALLOWED_HOSTS,
+)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Log the full error server-side. Clients receive a generic message only."""
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 # Health check
@@ -80,11 +95,10 @@ async def root():
 
 
 # API Routes
-from app.api.v1 import router as api_v1_router
 app.include_router(api_v1_router)
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover - development entry point, run via uvicorn
     import uvicorn
     uvicorn.run(
         "app.main:app",

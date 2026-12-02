@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from app.database import get_db
@@ -19,7 +19,7 @@ async def get_overview(
     db: AsyncSession = Depends(get_db),
 ):
     """Get analytics overview"""
-    start_date = datetime.utcnow() - timedelta(days=days)
+    start_date = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
 
     # Total calls
     calls_result = await db.execute(
@@ -91,7 +91,7 @@ async def get_calls_analytics(
     db: AsyncSession = Depends(get_db),
 ):
     """Get calls analytics by day"""
-    start_date = datetime.utcnow() - timedelta(days=days)
+    start_date = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
 
     result = await db.execute(
         select(Call).where(

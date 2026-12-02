@@ -1,33 +1,64 @@
-from datetime import datetime, timedelta
+"""Authentication primitives: password hashing, JWT issue and verify, and the
+current-user dependency.
+
+Every token carries a "type" claim. Only access tokens authenticate API
+requests; refresh tokens are accepted only by POST /auth/refresh.
+"""
+
+from datetime import datetime, timedelta, timezone
 from typing import Optional
-from jose import JWTError, jwt
-from passlib.context import CryptContext
+from uuid import UUID
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer
-from starlette.requests import Request
+import bcrypt
+import jwt
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from uuid import UUID
+from starlette.requests import Request
 
 from app.config import settings
 from app.database import get_db
-from app.models.models import User
+from app.models.models import Tenant, User
 
+ACCESS_TOKEN_TYPE = "access"
+REFRESH_TOKEN_TYPE = "refresh"
 
-# Password hashing
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Password hashing uses the bcrypt library directly. Its output is the standard $2b$
+# format, so hashes stored by earlier versions (passlib with bcrypt) still verify.
+BCRYPT_ROUNDS = 12
 
 # HTTP Bearer scheme
 security = HTTPBearer()
 
 
 def hash_password(password: str) -> str:
-    """Hash password using bcrypt"""
-    return pwd_context.hash(password)
+    """Hash a password with bcrypt. Returns a $2b$ hash string."""
+    salt = bcrypt.gensalt(rounds=BCRYPT_ROUNDS)
+    return bcrypt.hashpw(password.encode("utf-8"), salt).decode("ascii")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify password against hash"""
-    return pwd_context.verify(plain_password, hashed_password)
+    """Check a password against a stored bcrypt hash. A malformed stored hash never verifies."""
+    try:
+        return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    except ValueError:
+        return False
+
+
+def credentials_exception() -> HTTPException:
+    """The one 401 used for every authentication failure, so responses do not say why."""
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def _encode_token(data: dict, token_type: str, lifetime: timedelta) -> str:
+    issued_at = datetime.now(timezone.utc)
+    claims = {**data, "type": token_type, "iat": issued_at, "exp": issued_at + lifetime}
+    return jwt.encode(claims, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 def create_access_token(
@@ -35,81 +66,59 @@ def create_access_token(
     expires_delta: Optional[timedelta] = None
 ) -> str:
     """Create JWT access token"""
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(
-            minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
-        )
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(
-        to_encode,
-        settings.SECRET_KEY,
-        algorithm=settings.ALGORITHM
-    )
-    return encoded_jwt
+    lifetime = expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    return _encode_token(data, ACCESS_TOKEN_TYPE, lifetime)
 
 
 def create_refresh_token(data: dict) -> str:
     """Create JWT refresh token"""
-    to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(
-        to_encode,
-        settings.SECRET_KEY,
-        algorithm=settings.ALGORITHM
+    return _encode_token(
+        data, REFRESH_TOKEN_TYPE, timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     )
-    return encoded_jwt
+
+
+def decode_token(token: str, expected_type: str) -> dict:
+    """Verify signature, expiry and token type. Any mismatch raises 401."""
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    except jwt.InvalidTokenError as exc:
+        raise credentials_exception() from exc
+    if payload.get("type") != expected_type or not isinstance(payload.get("sub"), str):
+        raise credentials_exception()
+    return payload
+
+
+async def load_active_user(db: AsyncSession, user_id: str) -> Optional[User]:
+    """Return the user only when the user and their tenant are both active."""
+    try:
+        user_uuid = UUID(user_id)
+    except ValueError:
+        return None
+    result = await db.execute(
+        select(User)
+        .join(Tenant, Tenant.id == User.tenant_id)
+        .where(
+            User.id == user_uuid,
+            User.is_active.is_(True),
+            Tenant.is_active.is_(True),
+        )
+    )
+    return result.scalar_one_or_none()
 
 
 async def get_current_user(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    """Get current authenticated user from JWT token"""
+    """Get current authenticated user from a bearer access token"""
     auth_header = request.headers.get("Authorization")
     if not auth_header or not auth_header.startswith("Bearer "):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    token = auth_header.split(" ")[1]
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+        raise credentials_exception()
 
-    try:
-        payload = jwt.decode(
-            token,
-            settings.SECRET_KEY,
-            algorithms=[settings.ALGORITHM]
-        )
-        user_id: str = payload.get("sub")
-        if user_id is None:
-            raise credentials_exception
-    except JWTError:
-        raise credentials_exception
-
-    try:
-        user_uuid = UUID(user_id)
-    except ValueError:
-        raise credentials_exception
-
-    # Get user from database
-    from sqlalchemy import select
-    result = await db.execute(
-        select(User).where(User.id == user_uuid).where(User.is_active == True)
-    )
-    user = result.scalar_one_or_none()
-
+    payload = decode_token(auth_header.split(" ", 1)[1], ACCESS_TOKEN_TYPE)
+    user = await load_active_user(db, payload["sub"])
     if user is None:
-        raise credentials_exception
-
+        raise credentials_exception()
     return user
 
 

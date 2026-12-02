@@ -1,89 +1,73 @@
-import pytest
 from fastapi.testclient import TestClient
-from app.main import app
+
+from tests.support import TEST_PASSWORD
 
 
-@pytest.mark.asyncio
-async def test_register_user():
-    """Test user registration"""
-    client = TestClient(app)
+def _register_payload(email: str = "test@example.com") -> dict:
+    return {
+        "email": email,
+        "password": TEST_PASSWORD,
+        "first_name": "Test",
+        "last_name": "User",
+        "tenant_name": "Test Company",
+        "tenant_slug": "test-company",
+    }
 
-    response = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "test@example.com",
-            "password": "TestPassword123",
-            "first_name": "Test",
-            "last_name": "User",
-            "tenant_name": "Test Company",
-            "tenant_slug": "test-company",
-        }
-    )
+
+def test_register_user_returns_token_pair(client: TestClient) -> None:
+    response = client.post("/api/v1/auth/register", json=_register_payload())
 
     assert response.status_code == 200
     data = response.json()
-    assert "access_token" in data
     assert data["token_type"] == "bearer"
+    assert data["access_token"]
+    assert data["refresh_token"]
 
 
-@pytest.mark.asyncio
-async def test_login_user():
-    """Test user login"""
-    client = TestClient(app)
+def test_register_rejects_duplicate_email(client: TestClient) -> None:
+    client.post("/api/v1/auth/register", json=_register_payload())
 
-    # First register
-    client.post(
+    response = client.post(
         "/api/v1/auth/register",
-        json={
-            "email": "test@example.com",
-            "password": "TestPassword123",
-            "first_name": "Test",
-            "last_name": "User",
-            "tenant_name": "Test Company",
-            "tenant_slug": "test-company",
-        }
+        json={**_register_payload(), "tenant_slug": "another-company"},
     )
 
-    # Then login
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Email already registered"
+
+
+def test_login_user_returns_tokens(client: TestClient) -> None:
+    client.post("/api/v1/auth/register", json=_register_payload())
+
     response = client.post(
         "/api/v1/auth/login",
-        json={
-            "email": "test@example.com",
-            "password": "TestPassword123",
-        }
+        json={"email": "test@example.com", "password": TEST_PASSWORD},
     )
 
     assert response.status_code == 200
-    data = response.json()
-    assert "access_token" in data
+    assert "access_token" in response.json()
 
 
-@pytest.mark.asyncio
-async def test_get_current_user():
-    """Test getting current user"""
-    client = TestClient(app)
+def test_login_rejects_wrong_password(client: TestClient) -> None:
+    client.post("/api/v1/auth/register", json=_register_payload())
 
-    # Register and login
-    register_response = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "test@example.com",
-            "password": "TestPassword123",
-            "first_name": "Test",
-            "last_name": "User",
-            "tenant_name": "Test Company",
-            "tenant_slug": "test-company",
-        }
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "test@example.com", "password": "WrongPassword1"},
     )
 
-    token = register_response.json()["access_token"]
+    assert response.status_code == 401
 
-    # Get current user
+
+def test_get_current_user_returns_profile(client: TestClient) -> None:
+    token = client.post("/api/v1/auth/register", json=_register_payload()).json()[
+        "access_token"
+    ]
+
     response = client.get(
         "/api/v1/auth/me",
-        headers={"Authorization": f"Bearer {token}"}
+        headers={"Authorization": f"Bearer {token}"},
     )
 
     assert response.status_code == 200
-    data = response.json()
-    assert data["email"] == "test@example.com"
+    assert response.json()["email"] == "test@example.com"

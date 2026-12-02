@@ -1,13 +1,14 @@
 from fastapi import APIRouter, HTTPException, status, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, func
+from sqlalchemy import select, func
 from uuid import UUID
-from datetime import datetime
 
 from app.database import get_db
-from app.models.models import Appointment, User
+from app.models.models import Appointment, Contact, User
 from app.schemas.schemas import AppointmentResponse, AppointmentListResponse, AppointmentCreate, AppointmentUpdate
-from app.security.security import get_current_user, get_current_tenant_id
+from app.security.permissions import DELETE_ROLES, WRITE_ROLES
+from app.security.references import ensure_reference
+from app.security.security import get_current_user, get_current_tenant_id, require_role
 
 router = APIRouter(prefix="/appointments", tags=["Appointments"])
 
@@ -22,17 +23,16 @@ async def list_appointments(
     db: AsyncSession = Depends(get_db),
 ):
     """List appointments"""
-    query = select(Appointment).where(Appointment.tenant_id == tenant_id)
+    filters = [Appointment.tenant_id == tenant_id]
 
     if status:
-        query = query.where(Appointment.status == status)
+        filters.append(Appointment.status == status)
 
-    count_result = await db.execute(
-        select(func.count(Appointment.id)).where(Appointment.tenant_id == tenant_id)
-    )
+    # Count and page use the same filters, so the total describes the filtered result set
+    count_result = await db.execute(select(func.count(Appointment.id)).where(*filters))
     total = count_result.scalar() or 0
 
-    query = query.order_by(Appointment.start_time)
+    query = select(Appointment).where(*filters).order_by(Appointment.start_time)
     query = query.offset((page - 1) * page_size).limit(page_size)
 
     result = await db.execute(query)
@@ -42,27 +42,29 @@ async def list_appointments(
         total=total,
         page=page,
         page_size=page_size,
-        items=[AppointmentResponse.from_orm(apt) for apt in appointments]
+        items=[AppointmentResponse.model_validate(apt) for apt in appointments]
     )
 
 
 @router.post("", response_model=AppointmentResponse)
 async def create_appointment(
     data: AppointmentCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(*WRITE_ROLES)),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Create appointment"""
+    await ensure_reference(db, Contact, data.contact_id, tenant_id)
+
     appointment = Appointment(
         tenant_id=tenant_id,
-        **data.dict()
+        **data.model_dump()
     )
     db.add(appointment)
     await db.commit()
     await db.refresh(appointment)
 
-    return AppointmentResponse.from_orm(appointment)
+    return AppointmentResponse.model_validate(appointment)
 
 
 @router.get("/{appointment_id}", response_model=AppointmentResponse)
@@ -87,14 +89,14 @@ async def get_appointment(
             detail="Appointment not found"
         )
 
-    return AppointmentResponse.from_orm(appointment)
+    return AppointmentResponse.model_validate(appointment)
 
 
 @router.put("/{appointment_id}", response_model=AppointmentResponse)
 async def update_appointment(
     appointment_id: UUID,
     data: AppointmentUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(*WRITE_ROLES)),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -113,19 +115,19 @@ async def update_appointment(
             detail="Appointment not found"
         )
 
-    for field, value in data.dict(exclude_unset=True).items():
+    for field, value in data.model_dump(exclude_unset=True).items():
         setattr(appointment, field, value)
 
     await db.commit()
     await db.refresh(appointment)
 
-    return AppointmentResponse.from_orm(appointment)
+    return AppointmentResponse.model_validate(appointment)
 
 
 @router.delete("/{appointment_id}")
 async def delete_appointment(
     appointment_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(*DELETE_ROLES)),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):

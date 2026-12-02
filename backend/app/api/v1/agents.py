@@ -6,7 +6,8 @@ from uuid import UUID
 from app.database import get_db
 from app.models.models import AIAgent, User
 from app.schemas.schemas import AIAgentResponse, AIAgentCreate, AIAgentUpdate
-from app.security.security import get_current_user, get_current_tenant_id
+from app.security.permissions import CONFIG_ROLES
+from app.security.security import get_current_user, get_current_tenant_id, require_role
 
 router = APIRouter(prefix="/agents", tags=["AI Agents"])
 
@@ -35,27 +36,27 @@ async def list_agents(
         "total": total,
         "page": page,
         "page_size": page_size,
-        "items": [AIAgentResponse.from_orm(agent) for agent in agents]
+        "items": [AIAgentResponse.model_validate(agent) for agent in agents]
     }
 
 
 @router.post("", response_model=AIAgentResponse)
 async def create_agent(
     data: AIAgentCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(*CONFIG_ROLES)),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Create AI agent"""
     agent = AIAgent(
         tenant_id=tenant_id,
-        **data.dict()
+        **data.model_dump()
     )
     db.add(agent)
     await db.commit()
     await db.refresh(agent)
 
-    return AIAgentResponse.from_orm(agent)
+    return AIAgentResponse.model_validate(agent)
 
 
 @router.get("/{agent_id}", response_model=AIAgentResponse)
@@ -80,14 +81,14 @@ async def get_agent(
             detail="Agent not found"
         )
 
-    return AIAgentResponse.from_orm(agent)
+    return AIAgentResponse.model_validate(agent)
 
 
 @router.put("/{agent_id}", response_model=AIAgentResponse)
 async def update_agent(
     agent_id: UUID,
     data: AIAgentUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(*CONFIG_ROLES)),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -106,10 +107,10 @@ async def update_agent(
             detail="Agent not found"
         )
 
-    for field, value in data.dict(exclude_unset=True).items():
+    for field, value in data.model_dump(exclude_unset=True).items():
         setattr(agent, field, value)
 
     await db.commit()
     await db.refresh(agent)
 
-    return AIAgentResponse.from_orm(agent)
+    return AIAgentResponse.model_validate(agent)

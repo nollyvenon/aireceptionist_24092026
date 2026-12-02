@@ -1,72 +1,137 @@
-import os
-from pydantic_settings import BaseSettings
-from typing import Optional
+"""Application settings.
+
+Values come from environment variables or the backend .env file. The defaults
+fail closed: ENVIRONMENT is production unless set, and credentials have no
+defaults, so a missing DATABASE_URL or SECRET_KEY stops startup instead of
+falling back to a shared value. Production-grade checks run on every start.
+"""
+
+from typing import Literal
+
+from cryptography.fernet import Fernet
+from pydantic import field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PLACEHOLDER_SECRET_KEYS = frozenset(
+    {"dev_secret_key_change_in_production_to_a_secure_random_string"}
+)
+PLACEHOLDER_DATABASE_PASSWORDS = ("dev_password_change_in_prod",)
+MIN_SECRET_KEY_LENGTH = 32
+
+# Host names the TrustedHost middleware accepts when ALLOWED_HOSTS is not set.
+DEFAULT_ALLOWED_HOSTS = {
+    "production": ["voicedesk.ai", "*.voicedesk.ai"],
+    "staging": ["voicedesk.ai", "*.voicedesk.ai"],
+    "development": ["localhost", "127.0.0.1"],
+    "test": ["voicedesk.ai", "*.voicedesk.ai"],
+}
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", case_sensitive=True, extra="ignore")
+
     # Application
     APP_NAME: str = "VoiceDesk AI"
     APP_VERSION: str = "1.0.0"
-    ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
-    DEBUG: bool = ENVIRONMENT == "development"
+    ENVIRONMENT: Literal["production", "staging", "development", "test"] = "production"
 
-    # Database
-    DATABASE_URL: str = os.getenv(
-        "DATABASE_URL",
-        "postgresql://voicedesk:dev_password_change_in_prod@localhost:5432/voicedesk_ai"
-    )
+    # Database (required, no default credentials)
+    DATABASE_URL: str
 
     # Redis
-    REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379")
+    REDIS_URL: str = "redis://localhost:6379"
 
-    # JWT & Security
-    SECRET_KEY: str = os.getenv(
-        "SECRET_KEY",
-        "dev_secret_key_change_in_production_to_a_secure_random_string"
-    )
+    # JWT & Security (SECRET_KEY is required)
+    SECRET_KEY: str
+
+    # Encrypts provider credentials that workspaces save in Settings > Providers.
+    # Required. Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    # Losing this key makes every saved provider credential unreadable.
+    PROVIDER_ENCRYPTION_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    # CORS
-    CORS_ORIGINS: list = [
+    # Public origin that Twilio reaches (for example https://voice.example.com). Webhook
+    # signatures are checked against this origin, so it must match what Twilio calls.
+    # Required before any call can be placed or received.
+    PUBLIC_BASE_URL: str | None = None
+
+    # Network policy
+    ALLOWED_HOSTS: list[str] = []
+    CORS_ORIGINS: list[str] = [
         "http://localhost:3000",
         "http://localhost:8000",
     ]
 
-    # External APIs
-    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+    # Platform-level provider keys. No service reads these any more: each workspace connects
+    # its own accounts in Settings > Providers. Kept for compatibility with existing .env files.
+    OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4-turbo-preview"
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
 
-    ELEVENLABS_API_KEY: str = os.getenv("ELEVENLABS_API_KEY", "")
+    ELEVENLABS_API_KEY: str = ""
     ELEVENLABS_VOICE_ID: str = "21m00Tcm4TlvDq8ikWAM"  # Rachel
 
-    TWILIO_ACCOUNT_SID: str = os.getenv("TWILIO_ACCOUNT_SID", "")
-    TWILIO_AUTH_TOKEN: str = os.getenv("TWILIO_AUTH_TOKEN", "")
-    TWILIO_PHONE_NUMBER: str = os.getenv("TWILIO_PHONE_NUMBER", "")
+    TWILIO_ACCOUNT_SID: str = ""
+    TWILIO_AUTH_TOKEN: str = ""
+    TWILIO_PHONE_NUMBER: str = ""
 
-    STRIPE_SECRET_KEY: str = os.getenv("STRIPE_SECRET_KEY", "sk_test_")
-    STRIPE_PUBLISHABLE_KEY: str = os.getenv("STRIPE_PUBLISHABLE_KEY", "pk_test_")
+    STRIPE_SECRET_KEY: str = "sk_test_"
+    STRIPE_PUBLISHABLE_KEY: str = "pk_test_"
 
     # Email
-    SMTP_SERVER: str = os.getenv("SMTP_SERVER", "smtp.gmail.com")
-    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
-    SMTP_USER: str = os.getenv("SMTP_USER", "")
-    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
+    SMTP_SERVER: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
 
     # Celery
     CELERY_BROKER_URL: str = REDIS_URL
     CELERY_RESULT_BACKEND: str = REDIS_URL
 
     # Storage
-    UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", "uploads")
+    UPLOAD_DIR: str = "uploads"
     MAX_FILE_SIZE: int = 50 * 1024 * 1024  # 50MB
     ALLOWED_EXTENSIONS: set = {"pdf", "docx", "txt", "csv", "xlsx"}
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def _reject_placeholder_database_password(cls, value: str) -> str:
+        if any(placeholder in value for placeholder in PLACEHOLDER_DATABASE_PASSWORDS):
+            raise ValueError("DATABASE_URL contains a placeholder password; set a real credential")
+        return value
+
+    @model_validator(mode="after")
+    def _enforce_security_policy(self) -> "Settings":
+        if self.SECRET_KEY in PLACEHOLDER_SECRET_KEYS or len(self.SECRET_KEY) < MIN_SECRET_KEY_LENGTH:
+            raise ValueError(
+                f"SECRET_KEY must be at least {MIN_SECRET_KEY_LENGTH} characters "
+                "and must not be a placeholder value"
+            )
+        if any(origin.strip() == "*" for origin in self.CORS_ORIGINS):
+            raise ValueError("CORS_ORIGINS must list explicit origins; a wildcard is not allowed")
+        try:
+            Fernet(self.PROVIDER_ENCRYPTION_KEY.encode("ascii"))
+        except (ValueError, TypeError) as exc:
+            raise ValueError(
+                "PROVIDER_ENCRYPTION_KEY must be a Fernet key from Fernet.generate_key()"
+            ) from exc
+        if self.PUBLIC_BASE_URL is not None:
+            base = self.PUBLIC_BASE_URL.strip()
+            if not base.startswith(("https://", "http://")) or base.endswith("/"):
+                raise ValueError("PUBLIC_BASE_URL must be an origin such as https://voice.example.com, without a trailing slash")
+            if self.ENVIRONMENT == "production" and not base.startswith("https://"):
+                raise ValueError("PUBLIC_BASE_URL must use https in production")
+            self.PUBLIC_BASE_URL = base
+        if not self.ALLOWED_HOSTS:
+            self.ALLOWED_HOSTS = list(DEFAULT_ALLOWED_HOSTS[self.ENVIRONMENT])
+        return self
+
+    @property
+    def DEBUG(self) -> bool:
+        """Developer conveniences such as auto-reload. Security controls never read this."""
+        return self.ENVIRONMENT == "development"
 
 
 settings = Settings()

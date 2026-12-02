@@ -1,8 +1,6 @@
 import uuid
-from datetime import datetime
 from sqlalchemy import (
-    Column, String, Integer, Float, Boolean, DateTime, Text, JSON,
-    ForeignKey, Index, UniqueConstraint, CheckConstraint, func
+    Column, String, Integer, Float, Boolean, DateTime, Text, ForeignKey, Index, UniqueConstraint, func, text
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 from sqlalchemy.orm import relationship
@@ -50,6 +48,27 @@ class AppointmentStatusEnum:
     CANCELLED = "cancelled"
     RESCHEDULED = "rescheduled"
     NO_SHOW = "no_show"
+    # A request made by a caller or the AI receptionist. Staff confirm the time, so it has none yet.
+    REQUESTED = "requested"
+
+
+class ConsentChannelEnum:
+    VOICE = "voice"
+    SMS = "sms"
+    EMAIL = "email"
+    WHATSAPP = "whatsapp"
+
+
+class ConsentStatusEnum:
+    GRANTED = "granted"
+    REVOKED = "revoked"
+
+
+class JobStatusEnum:
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    DEAD = "dead"
 
 
 # ==================== Core Tenant & User Models ====================
@@ -61,8 +80,8 @@ class Tenant(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
     name = Column(String(255), nullable=False, index=True)
     slug = Column(String(255), nullable=False, unique=True, index=True)
-    type = Column(String(50), default=TenantEnum.SMALL_BUSINESS)
-    plan = Column(String(50), default=PlanEnum.STARTER)
+    type = Column(String(50), nullable=False, default=TenantEnum.SMALL_BUSINESS)
+    plan = Column(String(50), nullable=False, default=PlanEnum.STARTER)
 
     # Contact info
     email = Column(String(255), nullable=False, unique=True, index=True)
@@ -132,7 +151,7 @@ class User(Base):
     avatar_url = Column(String(500))
 
     # Role & Permissions
-    role = Column(String(50), default=RoleEnum.RECEPTIONIST, index=True)
+    role = Column(String(50), nullable=False, default=RoleEnum.RECEPTIONIST, index=True)
     permissions = Column(JSONB, default={})  # Custom permissions
 
     # Auth Settings
@@ -264,6 +283,14 @@ class Call(Base):
         Index('idx_call_tenant_date', 'tenant_id', 'started_at'),
         Index('idx_call_status', 'status'),
         Index('idx_call_contact', 'contact_id'),
+        # One call record per provider call in a workspace, so webhook retries cannot duplicate it.
+        Index(
+            'uq_calls_tenant_call_sid',
+            'tenant_id',
+            'call_sid',
+            unique=True,
+            postgresql_where=text('call_sid IS NOT NULL'),
+        ),
     )
 
 
@@ -383,8 +410,9 @@ class Appointment(Base):
     description = Column(Text)
 
     # Date & Time
-    start_time = Column(DateTime, nullable=False, index=True)
-    end_time = Column(DateTime, nullable=False)
+    # Null only for requests that staff have not yet scheduled (status "requested").
+    start_time = Column(DateTime, nullable=True, index=True)
+    end_time = Column(DateTime, nullable=True)
     timezone = Column(String(50), default="UTC")
 
     # Status
@@ -609,6 +637,10 @@ class APIKey(Base):
     # Relationships
     user = relationship("User", back_populates="api_keys")
 
+    __table_args__ = (
+        Index('idx_api_key_active', 'is_active'),
+    )
+
 
 class AuditLog(Base):
     """Audit log for compliance"""
@@ -637,4 +669,77 @@ class AuditLog(Base):
     __table_args__ = (
         Index('idx_audit_tenant', 'tenant_id'),
         Index('idx_audit_created', 'created_at'),
+    )
+
+
+# ==================== Provider Connections ====================
+
+class ProviderConnection(Base):
+    """A workspace's connected account for an external provider. Secrets are encrypted at rest."""
+    __tablename__ = "provider_connections"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    provider = Column(String(32), nullable=False)
+    encrypted_credentials = Column(Text, nullable=False)
+    mode = Column(String(16), nullable=True)
+
+    last_tested_at = Column(DateTime, nullable=True)
+    last_test_ok = Column(Boolean, nullable=True)
+    last_test_message = Column(String(255), nullable=True)
+
+    updated_by_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "provider", name="uq_provider_connections_tenant_provider"),
+    )
+
+
+# ==================== Consent ====================
+
+class ContactConsent(Base):
+    """Append-only consent history for a contact and channel. The newest row decides the current state."""
+    __tablename__ = "contact_consents"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id"), nullable=False)
+    channel = Column(String(20), nullable=False)
+    status = Column(String(20), nullable=False)
+    source = Column(String(100), nullable=False)
+    evidence = Column(String(500), nullable=True)
+    recorded_by_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    recorded_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        Index("ix_contact_consents_contact_channel", "contact_id", "channel", "recorded_at"),
+    )
+
+
+# ==================== Background Jobs ====================
+
+class BackgroundJob(Base):
+    """A durable unit of background work. Workers claim due jobs with row locks and retry failures."""
+    __tablename__ = "background_jobs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    kind = Column(String(100), nullable=False, index=True)
+    payload = Column(JSONB, default={}, nullable=False)
+    status = Column(String(20), nullable=False, default=JobStatusEnum.QUEUED)
+    attempts = Column(Integer, nullable=False, default=0)
+    max_attempts = Column(Integer, nullable=False, default=5)
+    run_after = Column(DateTime, nullable=False)
+    locked_by = Column(String(100), nullable=True)
+    locked_until = Column(DateTime, nullable=True)
+    idempotency_key = Column(String(255), nullable=False, unique=True)
+    last_error = Column(String(500), nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
+    completed_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_background_jobs_due", "status", "run_after"),
     )

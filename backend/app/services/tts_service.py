@@ -1,19 +1,28 @@
 import httpx
 from app.config import settings
+from app.services.provider_errors import ProviderNotConfiguredError
 import logging
-import asyncio
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 
 class TTSService:
-    def __init__(self):
-        self.api_key = settings.ELEVENLABS_API_KEY
+    def __init__(self, api_key: str = "", transport: httpx.AsyncBaseTransport | None = None):
+        """Run on the workspace's own ElevenLabs key. Calls refuse to run without one."""
+        self.api_key = api_key
         self.base_url = "https://api.elevenlabs.io/v1"
-        self.headers = {
-            "xi-api-key": self.api_key,
-        }
+        self._transport = transport
+
+    def _headers(self) -> dict:
+        if not self.api_key:
+            raise ProviderNotConfiguredError(
+                "ElevenLabs is not connected. Add its API key under Settings > Providers."
+            )
+        return {"xi-api-key": self.api_key}
+
+    def _http(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(transport=self._transport)
 
     async def synthesize(
         self,
@@ -22,14 +31,14 @@ class TTSService:
         output_path: str = None
     ) -> str:
         """Synthesize text to speech"""
+        if not text:
+            return None
+        headers = self._headers()
         try:
-            if not text:
-                return None
-
-            async with httpx.AsyncClient() as client:
+            async with self._http() as client:
                 response = await client.post(
                     f"{self.base_url}/text-to-speech/{voice_id}",
-                    headers=self.headers,
+                    headers=headers,
                     json={
                         "text": text,
                         "model_id": "eleven_monolingual_v1",
@@ -60,11 +69,12 @@ class TTSService:
 
     async def get_voices(self) -> list:
         """Get available voices"""
+        headers = self._headers()
         try:
-            async with httpx.AsyncClient() as client:
+            async with self._http() as client:
                 response = await client.get(
                     f"{self.base_url}/voices",
-                    headers=self.headers
+                    headers=headers
                 )
                 return response.json()["voices"]
         except Exception as e:
@@ -77,12 +87,13 @@ class TTSService:
         voice_id: str = settings.ELEVENLABS_VOICE_ID
     ):
         """Stream audio for real-time playback"""
+        headers = self._headers()
         try:
-            async with httpx.AsyncClient() as client:
+            async with self._http() as client:
                 async with client.stream(
                     "POST",
                     f"{self.base_url}/text-to-speech/{voice_id}/stream",
-                    headers=self.headers,
+                    headers=headers,
                     json={
                         "text": text,
                         "model_id": "eleven_monolingual_v1",

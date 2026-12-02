@@ -110,11 +110,21 @@ npm run dev
 
 ### Environment Variables
 
-Create `.env.local` in each directory:
+Each service reads its own file. None of these files is committed.
 
-**Backend** (`.env`):
+**Root `.env`** (Docker Compose secrets; copy `.env.example`):
 ```
+POSTGRES_PASSWORD=...
+SECRET_KEY=...                  # at least 32 characters; never the example value
+PROVIDER_ENCRYPTION_KEY=...     # Fernet key, see below
+```
+
+**Backend** (`backend/.env`). `DATABASE_URL`, `SECRET_KEY` and `PROVIDER_ENCRYPTION_KEY` are required. `ENVIRONMENT` defaults to `production`; set `ENVIRONMENT=development` for local runs.
+```
+ENVIRONMENT=development
 DATABASE_URL=postgresql://voicedesk:password@localhost:5432/voicedesk_ai
+SECRET_KEY=...
+PROVIDER_ENCRYPTION_KEY=...
 REDIS_URL=redis://localhost:6379
 OPENAI_API_KEY=sk-...
 ELEVENLABS_API_KEY=...
@@ -123,11 +133,25 @@ TWILIO_AUTH_TOKEN=...
 STRIPE_SECRET_KEY=sk_test_...
 ```
 
-**Frontend** (`.env.local`):
+Generate `PROVIDER_ENCRYPTION_KEY` once per environment. It encrypts the provider credentials saved in the database, so keep it safe: credentials saved under one key cannot be opened with another.
+```powershell
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+**Provider accounts** (OpenAI, ElevenLabs, Twilio, Stripe) are entered per workspace under **Settings > Providers**, where each one can be tested. The `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `TWILIO_*` and `STRIPE_*` lines above are legacy: the app does not read them, and the workspace credentials take their place.
+
+**Frontend** (`frontend/.env.local`):
 ```
 NEXT_PUBLIC_API_URL=http://localhost:8000/api
 NEXT_PUBLIC_STRIPE_KEY=pk_test_...
+# Unfinished screens stay hidden until their flag is "true":
+# NEXT_PUBLIC_FEATURE_KNOWLEDGE_BASE=false
+# NEXT_PUBLIC_FEATURE_AUTOMATIONS=false
+# NEXT_PUBLIC_FEATURE_ANALYTICS=false
+# NEXT_PUBLIC_FEATURE_LEGAL_PAGES=false  (needs /privacy and /terms pages first)
 ```
+
+Database migrations run automatically when the backend container starts. To run them by hand from `backend/`: `alembic upgrade head`.
 
 ## Project Structure
 
