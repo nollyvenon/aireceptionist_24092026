@@ -3,9 +3,15 @@ import DashboardLayout from '@/app/dashboard/layout'
 
 const replace = jest.fn()
 const push = jest.fn()
+const mockLogoutPost = jest.fn().mockResolvedValue({ status: 204 })
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ replace, push }),
+}))
+
+jest.mock('@/lib/api', () => ({
+  __esModule: true,
+  default: { post: (...args: unknown[]) => mockLogoutPost(...args) },
 }))
 
 describe('DashboardLayout', () => {
@@ -103,7 +109,24 @@ describe('DashboardLayout', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Logout' }))
 
-    expect(localStorage.getItem('token')).toBeNull()
+    await waitFor(() => expect(localStorage.getItem('token')).toBeNull())
+    expect(mockLogoutPost).toHaveBeenCalledWith('/v1/auth/logout')
     expect(push).toHaveBeenCalledWith('/auth/login')
+  })
+
+  it('still clears the token and leaves when the server cannot be reached', async () => {
+    mockLogoutPost.mockRejectedValueOnce(new Error('Network Error'))
+    localStorage.setItem('token', 'session-token')
+
+    render(
+      <DashboardLayout>
+        <p>content</p>
+      </DashboardLayout>,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Logout' }))
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/auth/login'))
+    expect(localStorage.getItem('token')).toBeNull()
   })
 })

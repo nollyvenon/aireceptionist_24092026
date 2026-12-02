@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
+    # Links in account emails (reset, verify, invite) point at the web app.
+    FRONTEND_URL: str = "http://localhost:3000"
+    # Per-process request limits on sensitive endpoints. Tests turn these off unless they test limits.
+    RATE_LIMIT_ENABLED: bool = True
+
     # Public origin that Twilio reaches (for example https://voice.example.com). Webhook
     # signatures are checked against this origin, so it must match what Twilio calls.
     # Required before any call can be placed or received.

@@ -33,3 +33,13 @@ api.interceptors.response.use(
 )
 
 export default api
+
+/** The server's own message for a failed request, or the fallback when there is none. */
+export function errorDetail(err: unknown, fallback: string): string {
+  const response = (err as AxiosError<{ detail?: unknown }>)?.response
+  const detail = response?.data?.detail
+  if (typeof detail === 'string' && detail.length > 0) return detail
+  // Errors without a server response (network failures) carry a readable message of their own.
+  if (!response && err instanceof Error && err.message) return err.message
+  return fallback
+}

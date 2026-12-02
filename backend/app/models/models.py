@@ -20,6 +20,25 @@ class PlanEnum:
     ENTERPRISE = "enterprise"
 
 
+class OneTimeToken(Base):
+    """A single-use token for password reset, email verification or an invitation.
+
+    Only the SHA-256 of the token is stored. The raw token exists only in the email sent to the user.
+    """
+
+    __tablename__ = "one_time_tokens"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=True, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True)
+    purpose = Column(String(30), nullable=False, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    payload = Column(JSONB, nullable=True)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+
 class RoleEnum:
     SUPER_ADMIN = "super_admin"
     TENANT_OWNER = "tenant_owner"

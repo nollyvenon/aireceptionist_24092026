@@ -11,6 +11,7 @@ from app.models.models import PlanEnum, RoleEnum, Tenant, TenantEnum, User
 from app.schemas.schemas import (
     RefreshTokenRequest, TokenResponse, UserLogin, UserRegister, UserResponse
 )
+from app.api.v1.account import verify_login_code
 from app.security.audit import record_audit
 from app.security.security import (
     REFRESH_TOKEN_TYPE,
@@ -148,6 +149,24 @@ async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is inactive"
         )
+
+    if user.two_factor_enabled:
+        if not data.mfa_code:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Two-factor code required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        try:
+            verify_login_code(user, data.mfa_code)
+        except HTTPException:
+            # A wrong code counts toward the same lock as a wrong password.
+            user.login_attempts = (user.login_attempts or 0) + 1
+            if user.login_attempts >= MAX_FAILED_LOGINS:
+                user.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
+                user.login_attempts = 0
+            await db.commit()
+            raise _invalid_login()
 
     # Create tokens
     access_token = create_access_token(data=session_claims(user))

@@ -4,8 +4,12 @@ import { useCallback } from 'react'
 import api from '@/lib/api'
 
 export const useAuth = () => {
-  const login = useCallback(async (email: string, password: string) => {
-    const response = await api.post('/v1/auth/login', { email, password })
+  const login = useCallback(async (email: string, password: string, mfaCode?: string) => {
+    const response = await api.post('/v1/auth/login', {
+      email,
+      password,
+      ...(mfaCode ? { mfa_code: mfaCode } : {}),
+    })
     const { access_token } = response.data
     localStorage.setItem('token', access_token)
     return response.data
@@ -32,8 +36,13 @@ export const useAuth = () => {
     return response.data
   }, [])
 
-  const logout = useCallback(() => {
-    localStorage.removeItem('token')
+  /** Ends every session on the server, then forgets the token in this browser. */
+  const logout = useCallback(async () => {
+    try {
+      await api.post('/v1/auth/logout')
+    } finally {
+      localStorage.removeItem('token')
+    }
   }, [])
 
   return { login, register, logout }

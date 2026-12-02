@@ -8,12 +8,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/hooks/useAuth'
+import { errorDetail } from '@/lib/api'
 
 export default function LoginPage() {
   const router = useRouter()
   const { login } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
+  const [needsMfa, setNeedsMfa] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -23,10 +26,20 @@ export default function LoginPage() {
     setLoading(true)
 
     try {
-      await login(email, password)
+      if (needsMfa) {
+        await login(email, password, mfaCode)
+      } else {
+        await login(email, password)
+      }
       router.push('/dashboard')
-    } catch (err: any) {
-      setError(err.message || 'Login failed')
+    } catch (err) {
+      const detail = errorDetail(err, 'Login failed')
+      if (detail === 'Two-factor code required') {
+        setNeedsMfa(true)
+        setError('Enter the 6-digit code from your authenticator app.')
+      } else {
+        setError(detail)
+      }
     } finally {
       setLoading(false)
     }
@@ -70,6 +83,28 @@ export default function LoginPage() {
                 required
                 className="bg-slate-700 border-slate-600 text-white placeholder-gray-400"
               />
+            </div>
+
+            {needsMfa && (
+              <div className="space-y-2">
+                <Label htmlFor="mfa-code" className="text-white">Two-factor code</Label>
+                <Input
+                  id="mfa-code"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoComplete="one-time-code"
+                  placeholder="123456"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  className="bg-slate-700 border-slate-600 text-white placeholder-gray-400"
+                />
+              </div>
+            )}
+
+            <div className="text-right text-sm">
+              <Link href="/auth/forgot-password" className="text-blue-500 hover:text-blue-400">
+                Forgot password?
+              </Link>
             </div>
 
             <Button

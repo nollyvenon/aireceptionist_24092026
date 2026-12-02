@@ -26,3 +26,16 @@ CONFIG_ROLES = (RoleEnum.TENANT_OWNER, RoleEnum.MANAGER)
 # Billing: owners change the plan or cancel; owners and managers can view it.
 BILLING_ADMIN_ROLES = (RoleEnum.TENANT_OWNER,)
 BILLING_READ_ROLES = (RoleEnum.TENANT_OWNER, RoleEnum.MANAGER)
+
+# Roles a tenant can assign to a member. super_admin is a platform role and is never assignable here.
+INVITABLE_ROLES = (
+    RoleEnum.TENANT_OWNER,
+    RoleEnum.MANAGER,
+    RoleEnum.RECEPTIONIST,
+    RoleEnum.SALES,
+    RoleEnum.SUPPORT,
+    RoleEnum.VIEWER,
+)
+
+# Who can invite, revoke and change members. Managers cannot touch owners (enforced in users.py).
+MEMBER_MANAGE_ROLES = (RoleEnum.TENANT_OWNER, RoleEnum.MANAGER)

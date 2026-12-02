@@ -37,6 +37,8 @@ class UserRegister(UserBase):
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+    # Required only when the account has two-factor authentication on.
+    mfa_code: Optional[str] = Field(default=None, min_length=6, max_length=6)
 
 
 class RefreshTokenRequest(BaseModel):

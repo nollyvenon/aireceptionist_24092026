@@ -1,4 +1,5 @@
 'use client'
+import api from '@/lib/api'
 
 import { ReactNode, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -24,6 +25,8 @@ const MENU_ITEMS: MenuItem[] = [
   { href: '/dashboard/automations', label: 'Automations', icon: '⚙️', feature: 'automations' },
   { href: '/dashboard/analytics', label: 'Analytics', icon: '📈', feature: 'analytics' },
   { href: '/dashboard/settings', label: 'Settings', icon: '⚙️' },
+  { href: '/dashboard/team', label: 'Team', icon: '👥' },
+  { href: '/dashboard/settings/security', label: 'Security', icon: '🔐' },
   { href: '/dashboard/settings/providers', label: 'Providers', icon: '🔌' },
 ]
 
@@ -41,9 +44,16 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     setAuthorized(true)
   }, [router])
 
-  const handleLogout = () => {
-    localStorage.removeItem('token')
-    router.push('/auth/login')
+  const handleLogout = async () => {
+    // Ends every session on the server; the local token is forgotten even if the call fails.
+    try {
+      await api.post('/v1/auth/logout')
+    } catch {
+      // The token is cleared below either way.
+    } finally {
+      localStorage.removeItem('token')
+      router.push('/auth/login')
+    }
   }
 
   if (!authorized) {
