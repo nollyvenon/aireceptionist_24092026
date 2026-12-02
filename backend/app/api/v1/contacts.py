@@ -19,6 +19,7 @@ async def list_contacts(
     page_size: int = Query(20, ge=1, le=100),
     search: str = Query(None),
     lead_status: str = Query(None),
+    archived: bool | None = Query(None, description="true: only archived contacts; false: only active; omit for both"),
     current_user: User = Depends(get_current_user),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
@@ -36,6 +37,9 @@ async def list_contacts(
 
     if lead_status:
         filters.append(Contact.lead_status == lead_status)
+
+    if archived is not None:
+        filters.append(Contact.is_active.is_(not archived))
 
     # Count and page use the same filters, so the total describes the filtered result set
     count_result = await db.execute(select(func.count(Contact.id)).where(*filters))
@@ -125,7 +129,10 @@ async def update_contact(
             detail="Contact not found"
         )
 
-    for field, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    if "company_id" in changes:
+        await ensure_reference(db, Company, changes["company_id"], tenant_id)
+    for field, value in changes.items():
         setattr(contact, field, value)
 
     await db.commit()

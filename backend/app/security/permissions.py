@@ -39,3 +39,6 @@ INVITABLE_ROLES = (
 
 # Who can invite, revoke and change members. Managers cannot touch owners (enforced in users.py).
 MEMBER_MANAGE_ROLES = (RoleEnum.TENANT_OWNER, RoleEnum.MANAGER)
+
+# Bulk export of contact data (personal data leaves the system) is limited to owners and managers.
+EXPORT_ROLES = (RoleEnum.TENANT_OWNER, RoleEnum.MANAGER)

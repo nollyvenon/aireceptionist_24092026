@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
-from typing import Optional, List, Dict
+from typing import Any, Optional, List, Dict
 from datetime import datetime
 from uuid import UUID
 
@@ -160,6 +160,8 @@ class ContactUpdate(BaseModel):
     lead_status: Optional[str] = None
     lead_score: Optional[float] = None
     tags: Optional[List[str]] = None
+    company_id: Optional[UUID] = None
+    custom_fields: Optional[Dict[str, Any]] = None
 
 
 class ContactResponse(BaseModel):
@@ -172,6 +174,8 @@ class ContactResponse(BaseModel):
     lead_status: Optional[str]
     lead_score: float
     tags: List[str]
+    company_id: Optional[UUID] = None
+    custom_fields: Optional[Dict[str, Any]] = None
     is_active: bool
     created_at: datetime
 

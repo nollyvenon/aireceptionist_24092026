@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
     # Per-process request limits on sensitive endpoints. Tests turn these off unless they test limits.
     RATE_LIMIT_ENABLED: bool = True
+    # CRM modules (companies, leads, pipelines, deals, tasks, activities, contact tools) ship
+    # behind this flag and are off until a workspace owner's rollout enables them.
+    CRM_MODULE_ENABLED: bool = False
 
     # Public origin that Twilio reaches (for example https://voice.example.com). Webhook
     # signatures are checked against this origin, so it must match what Twilio calls.

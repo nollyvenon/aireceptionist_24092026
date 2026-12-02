@@ -1,6 +1,6 @@
 import uuid
 from sqlalchemy import (
-    Column, String, Integer, Float, Boolean, DateTime, Text, ForeignKey, Index, UniqueConstraint, func, text
+    Column, String, Integer, Float, Boolean, DateTime, Date, Numeric, Text, ForeignKey, Index, UniqueConstraint, func, text
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 from sqlalchemy.orm import relationship
@@ -764,3 +764,149 @@ class BackgroundJob(Base):
     __table_args__ = (
         Index("ix_background_jobs_due", "status", "run_after"),
     )
+
+
+# ==================== CRM Core (Phase 3) ====================
+
+class LeadStatusEnum:
+    NEW = "new"
+    CONTACTED = "contacted"
+    QUALIFIED = "qualified"
+    UNQUALIFIED = "unqualified"
+    CONVERTED = "converted"
+    JUNK = "junk"
+    ALL = (NEW, CONTACTED, QUALIFIED, UNQUALIFIED, CONVERTED, JUNK)
+
+
+class DealStatusEnum:
+    OPEN = "open"
+    WON = "won"
+    LOST = "lost"
+    ALL = (OPEN, WON, LOST)
+
+
+class TaskStatusEnum:
+    OPEN = "open"
+    DONE = "done"
+    ALL = (OPEN, DONE)
+
+
+class ActivityKindEnum:
+    NOTE = "note"
+    CALL = "call"
+    EMAIL = "email"
+    MEETING = "meeting"
+    SYSTEM = "system"
+    MANUAL = (NOTE, CALL, EMAIL, MEETING)
+
+
+class Lead(Base):
+    """A prospect that is not yet a contact. Converting a lead creates a contact."""
+    __tablename__ = "leads"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    owner_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    first_name = Column(String(100), nullable=False)
+    last_name = Column(String(100))
+    email = Column(String(255), index=True)
+    phone = Column(String(20))
+    company_name = Column(String(255))
+    source = Column(String(100))
+
+    status = Column(String(30), nullable=False, default=LeadStatusEnum.NEW, server_default=LeadStatusEnum.NEW, index=True)
+    # score is the rule-based value; score_factors explains it. score_override is set by a person and wins when present.
+    score = Column(Integer, nullable=False, default=0, server_default="0")
+    score_override = Column(Integer, nullable=True)
+    score_factors = Column(JSONB, nullable=False, default=list, server_default="[]")
+    custom_fields = Column(JSONB, nullable=False, default=dict, server_default="{}")
+
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        Index('idx_lead_tenant_status', 'tenant_id', 'status'),
+    )
+
+
+class Pipeline(Base):
+    """A sales pipeline. stages is an ordered list of {key, name, probability}."""
+    __tablename__ = "pipelines"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    stages = Column(JSONB, nullable=False, default=list, server_default="[]")
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class Deal(Base):
+    """An opportunity moving through a pipeline. Money is stored as NUMERIC(14, 2)."""
+    __tablename__ = "deals"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    pipeline_id = Column(UUID(as_uuid=True), ForeignKey("pipelines.id"), nullable=False, index=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+    company_id = Column(UUID(as_uuid=True), ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
+    owner_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    title = Column(String(255), nullable=False)
+    stage_key = Column(String(50), nullable=False, index=True)
+    amount = Column(Numeric(14, 2), nullable=True)
+    currency = Column(String(3), nullable=False, default="USD", server_default="USD")
+    probability = Column(Integer, nullable=False, default=0, server_default="0")
+    status = Column(String(10), nullable=False, default=DealStatusEnum.OPEN, server_default=DealStatusEnum.OPEN, index=True)
+    lost_reason = Column(String(255), nullable=True)
+    expected_close_date = Column(Date, nullable=True)
+    stage_history = Column(JSONB, nullable=False, default=list, server_default="[]")
+    closed_at = Column(DateTime, nullable=True)
+
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        Index('idx_deal_tenant_status', 'tenant_id', 'status'),
+    )
+
+
+class Task(Base):
+    """A to-do for a person, optionally linked to a contact, company or deal."""
+    __tablename__ = "tasks"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    assignee_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+    company_id = Column(UUID(as_uuid=True), ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
+    deal_id = Column(UUID(as_uuid=True), ForeignKey("deals.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    title = Column(String(255), nullable=False)
+    due_at = Column(DateTime, nullable=True, index=True)
+    status = Column(String(10), nullable=False, default=TaskStatusEnum.OPEN, server_default=TaskStatusEnum.OPEN, index=True)
+    completed_at = Column(DateTime, nullable=True)
+
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class Activity(Base):
+    """A timeline entry: a note, a logged call, email or meeting, or a system event."""
+    __tablename__ = "activities"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+    company_id = Column(UUID(as_uuid=True), ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
+    deal_id = Column(UUID(as_uuid=True), ForeignKey("deals.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    kind = Column(String(20), nullable=False, index=True)
+    subject = Column(String(255), nullable=True)
+    body = Column(Text, nullable=True)
+
+    created_at = Column(DateTime, server_default=func.now(), index=True)

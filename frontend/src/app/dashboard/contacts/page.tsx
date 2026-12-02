@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import api from '@/lib/api'
@@ -78,7 +79,7 @@ export default function ContactsPage() {
                         </span>
                       </td>
                       <td className="py-3">
-                        <Button variant="outline" size="sm">View</Button>
+                        <Link href={`/dashboard/contacts/${contact.id}`} className="inline-flex items-center rounded-md border px-3 py-1 text-sm hover:bg-gray-50">View</Link>
                       </td>
                     </tr>
                   ))}

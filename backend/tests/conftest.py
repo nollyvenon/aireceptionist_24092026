@@ -35,6 +35,8 @@ os.environ.setdefault("ALLOWED_HOSTS", '["voicedesk.ai", "*.voicedesk.ai"]')
 os.environ.setdefault("PUBLIC_BASE_URL", "https://voice.voicedesk.test")
 # Rate limits are switched off for the suite; tests that exercise them turn them back on.
 os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
+# CRM modules are enabled for the suite; the feature-gate tests switch them off.
+os.environ.setdefault("CRM_MODULE_ENABLED", "true")
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402
