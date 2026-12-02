@@ -21,8 +21,8 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Import models for autogenerate support
-from app.database import Base
-from app.models.models import *  # noqa
+from app.database import Base  # noqa: E402
+from app.models.models import *  # noqa: E402,F403
 
 target_metadata = Base.metadata
 

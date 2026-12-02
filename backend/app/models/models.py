@@ -167,6 +167,8 @@ class User(Base):
     last_login = Column(DateTime, nullable=True)
     login_attempts = Column(Integer, default=0)
     locked_until = Column(DateTime, nullable=True)
+    # Bumped on logout. Tokens carry the value they were issued with and stop working once it changes.
+    token_version = Column(Integer, nullable=False, default=0, server_default="0")
 
     # Metadata
     created_at = Column(DateTime, server_default=func.now(), index=True)

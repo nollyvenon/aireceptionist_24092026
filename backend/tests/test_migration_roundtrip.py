@@ -60,9 +60,9 @@ def test_head_downgrade_one_step_and_upgrade_again_match_the_models(scratch_url:
     assert _differences(scratch_url) == []
 
 
-def test_the_voice_pipeline_revision_is_the_head(scratch_url: str) -> None:
+def test_the_session_version_revision_is_the_head(scratch_url: str) -> None:
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(_alembic_config())
 
-    assert script.get_current_head() == "004"
+    assert script.get_current_head() == "005"

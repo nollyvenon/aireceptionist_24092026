@@ -106,6 +106,20 @@ async def load_active_user(db: AsyncSession, user_id: str) -> Optional[User]:
     return result.scalar_one_or_none()
 
 
+def session_claims(user: User) -> dict:
+    """Claims that bind a token to the user's current session version."""
+    return {"sub": str(user.id), "ver": user.token_version or 0}
+
+
+def require_current_session(payload: dict, user: User) -> None:
+    """A token stops working once the user logs out: its version must match the user's current one.
+
+    Tokens issued before versioning carry no "ver" claim and count as version 0.
+    """
+    if int(payload.get("ver", 0)) != (user.token_version or 0):
+        raise credentials_exception()
+
+
 async def get_current_user(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -119,6 +133,7 @@ async def get_current_user(
     user = await load_active_user(db, payload["sub"])
     if user is None:
         raise credentials_exception()
+    require_current_session(payload, user)
     return user
 
 

@@ -1,7 +1,7 @@
 import logging
-from datetime import datetime, timezone
+from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, Request, Response, status, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +11,7 @@ from app.models.models import PlanEnum, RoleEnum, Tenant, TenantEnum, User
 from app.schemas.schemas import (
     RefreshTokenRequest, TokenResponse, UserLogin, UserRegister, UserResponse
 )
+from app.security.audit import record_audit
 from app.security.security import (
     REFRESH_TOKEN_TYPE,
     create_access_token,
@@ -20,11 +21,17 @@ from app.security.security import (
     get_current_user,
     hash_password,
     load_active_user,
+    require_current_session,
+    session_claims,
     verify_password,
 )
+from app.services.clock import utc_now
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 logger = logging.getLogger(__name__)
+
+MAX_FAILED_LOGINS = 5
+LOCKOUT_MINUTES = 15
 
 
 def _access_expires_in() -> int:
@@ -78,8 +85,8 @@ async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
         await db.refresh(user)
 
         # Create tokens
-        access_token = create_access_token(data={"sub": str(user.id)})
-        refresh_token = create_refresh_token(data={"sub": str(user.id)})
+        access_token = create_access_token(data=session_claims(user))
+        refresh_token = create_refresh_token(data=session_claims(user))
 
         return TokenResponse(
             access_token=access_token,
@@ -97,20 +104,37 @@ async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
         )
 
 
+def _invalid_login() -> HTTPException:
+    """The one response for a wrong password, an unknown email and a locked account alike."""
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid email or password",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 @router.post("/login", response_model=TokenResponse)
 async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
-    """Login with email and password"""
+    """Login with email and password. Repeated failures lock the account for a short time."""
 
     # Find user
     result = await db.execute(select(User).where(User.email == data.email))
     user = result.scalar_one_or_none()
+    now = utc_now()
+
+    if user is not None and user.locked_until is not None and user.locked_until > now:
+        logger.warning("Login refused: account is locked (user %s)", user.id)
+        raise _invalid_login()
 
     if not user or not verify_password(data.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        if user is not None:
+            user.login_attempts = (user.login_attempts or 0) + 1
+            if user.login_attempts >= MAX_FAILED_LOGINS:
+                user.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
+                user.login_attempts = 0
+                logger.warning("Account locked after repeated failed logins (user %s)", user.id)
+            await db.commit()
+        raise _invalid_login()
 
     if not user.is_active:
         raise HTTPException(
@@ -126,11 +150,14 @@ async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
         )
 
     # Create tokens
-    access_token = create_access_token(data={"sub": str(user.id)})
-    refresh_token = create_refresh_token(data={"sub": str(user.id)})
+    access_token = create_access_token(data=session_claims(user))
+    refresh_token = create_refresh_token(data=session_claims(user))
 
+    # A good password clears earlier failures and any lock.
+    user.login_attempts = 0
+    user.locked_until = None
     # Update last login
-    user.last_login = datetime.now(timezone.utc).replace(tzinfo=None)
+    user.last_login = utc_now()
     await db.commit()
 
     return TokenResponse(
@@ -146,6 +173,28 @@ async def get_me(current_user: User = Depends(get_current_user)):
     return current_user
 
 
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """End every session of this user: access and refresh tokens issued so far stop working."""
+    current_user.token_version = (current_user.token_version or 0) + 1
+    await record_audit(
+        db,
+        request=request,
+        tenant_id=current_user.tenant_id,
+        user_id=current_user.id,
+        action="auth.logout",
+        resource_type="user",
+        resource_id=str(current_user.id),
+        changes={},
+    )
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh(data: RefreshTokenRequest, db: AsyncSession = Depends(get_db)):
     """Exchange a valid refresh token for a new access token."""
@@ -153,7 +202,8 @@ async def refresh(data: RefreshTokenRequest, db: AsyncSession = Depends(get_db))
     user = await load_active_user(db, payload["sub"])
     if user is None:
         raise credentials_exception()
-    access_token = create_access_token(data={"sub": str(user.id)})
+    require_current_session(payload, user)
+    access_token = create_access_token(data=session_claims(user))
     return TokenResponse(
         access_token=access_token,
         expires_in=_access_expires_in(),
