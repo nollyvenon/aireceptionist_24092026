@@ -69,6 +69,7 @@ async def list_conversations(
     page_size: int = Query(20, ge=1, le=100),
     status_filter: str | None = Query(None, alias="status"),
     assignee_id: UUID | None = Query(None),
+    queue: str | None = Query(None, description="all, unassigned or mine"),
     unread_only: bool = Query(False),
     current_user: User = Depends(get_current_user),
     tenant_id: UUID = Depends(get_current_tenant_id),
@@ -82,6 +83,13 @@ async def list_conversations(
         filters.append(Conversation.status == status_filter)
     if assignee_id is not None:
         filters.append(Conversation.assignee_id == assignee_id)
+    if queue is not None:
+        if queue not in ("all", "unassigned", "mine"):
+            raise HTTPException(status_code=422, detail="Unknown queue")
+        if queue == "unassigned":
+            filters.append(Conversation.assignee_id.is_(None))
+        elif queue == "mine":
+            filters.append(Conversation.assignee_id == current_user.id)
     if unread_only:
         filters.append(Conversation.unread_count > 0)
     total = (await db.execute(select(func.count(Conversation.id)).where(*filters))).scalar() or 0

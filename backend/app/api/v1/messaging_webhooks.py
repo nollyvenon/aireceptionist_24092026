@@ -12,7 +12,7 @@ from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models.models import Tenant
+from app.models.models import MessageChannelEnum, Tenant
 from app.security.feature_gate import require_messaging_module
 from app.services.call_lifecycle import PublicUrlNotConfiguredError, public_url
 from app.services.clock import utc_now
@@ -70,6 +70,8 @@ async def inbound_message(request: Request, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Unknown number")
     token = await _tenant_token(db, tenant.id)
     params = await _verified_form(request, token)
+    # Twilio addresses WhatsApp messages with a whatsapp: prefix on both the sender and our number.
+    channel = MessageChannelEnum.WHATSAPP if to_raw.startswith(WHATSAPP_PREFIX) else MessageChannelEnum.SMS
     try:
         await record_inbound_sms(
             db,
@@ -78,6 +80,7 @@ async def inbound_message(request: Request, db: AsyncSession = Depends(get_db)):
             body=str(params.get("Body", "")),
             provider_message_id=message_sid,
             moment=utc_now(),
+            channel=channel,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -28,6 +28,8 @@ type Message = {
 
 type Thread = Conversation & { messages: Message[] }
 
+type Queue = 'all' | 'unassigned' | 'mine'
+
 const DIRECTION_LABEL: Record<Message['direction'], string> = {
   inbound: 'Contact',
   outbound: 'Sent',
@@ -41,15 +43,17 @@ export default function InboxPage() {
   const [reply, setReply] = useState('')
   const [note, setNote] = useState('')
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const [queue, setQueue] = useState<Queue>('all')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
   const loadList = useCallback(async () => {
+    // The "all" queue is the default, so it is not sent; the request stays the same as before queues existed.
     const response = await api.get('/v1/conversations', {
-      params: { page_size: 100, unread_only: unreadOnly },
+      params: { page_size: 100, unread_only: unreadOnly, ...(queue === 'all' ? {} : { queue }) },
     })
     setConversations(response.data.items)
-  }, [unreadOnly])
+  }, [unreadOnly, queue])
 
   const loadThread = useCallback(async (id: string) => {
     const response = await api.get(`/v1/conversations/${id}`)
@@ -119,6 +123,19 @@ export default function InboxPage() {
           <CardTitle>Inbox</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
+          <div>
+            <label htmlFor="inbox-queue" className="text-sm font-medium">Queue</label>
+            <select
+              id="inbox-queue"
+              className="mt-1 w-full rounded border p-2 text-sm"
+              value={queue}
+              onChange={(e) => setQueue(e.target.value as Queue)}
+            >
+              <option value="all">All conversations</option>
+              <option value="unassigned">Unassigned</option>
+              <option value="mine">Assigned to me</option>
+            </select>
+          </div>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"

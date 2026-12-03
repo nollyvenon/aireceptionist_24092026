@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import (
     Contact,
-    ConsentChannelEnum,
     ConsentStatusEnum,
     Conversation,
     ConversationStatusEnum,
@@ -25,7 +24,7 @@ from app.models.models import (
 )
 from app.services.channels import ChannelError, build_channel
 from app.services.consent import record_consent
-from app.services.messaging_policy import recipient_address, send_block_reason
+from app.services.messaging_policy import CONSENT_FOR_CHANNEL, recipient_address, send_block_reason
 from app.services.phone import lookup_variants, normalize_e164
 from app.services.provider_errors import ProviderNotConfiguredError
 
@@ -169,7 +168,9 @@ def consent_keyword(body: str) -> tuple[str, str] | None:
     return None
 
 
-async def find_or_create_sms_contact(db: AsyncSession, tenant_id: UUID, raw_from: str, moment) -> Contact:
+async def find_or_create_sms_contact(
+    db: AsyncSession, tenant_id: UUID, raw_from: str, moment, source: str = "sms"
+) -> Contact:
     """The contact who texted. An unknown number becomes a contact so the conversation has an owner."""
     e164 = normalize_e164(raw_from)
     if e164 is None:
@@ -183,7 +184,7 @@ async def find_or_create_sms_contact(db: AsyncSession, tenant_id: UUID, raw_from
             tenant_id=tenant_id,
             first_name=e164,
             phone=e164,
-            source="sms",
+            source=source,
             is_active=True,
             tags=[],
             custom_fields={},
@@ -201,14 +202,21 @@ async def record_inbound_sms(
     body: str,
     provider_message_id: str,
     moment,
+    channel: str = MessageChannelEnum.SMS,
 ) -> Message:
-    """Store an inbound text once per provider id, and apply STOP and START keywords to SMS consent."""
+    """Store an inbound text or WhatsApp message once per provider id.
+
+    STOP and START keywords change consent for the channel the message arrived on.
+    """
+    if channel not in (MessageChannelEnum.SMS, MessageChannelEnum.WHATSAPP):
+        raise ValueError("Inbound texts arrive by SMS or WhatsApp only")
     existing = (
         await db.execute(select(Message).where(Message.provider_message_id == provider_message_id))
     ).scalar_one_or_none()
     if existing is not None:
         return existing
-    contact = await find_or_create_sms_contact(db, tenant_id, raw_from, moment)
+    source = "whatsapp" if channel == MessageChannelEnum.WHATSAPP else "sms"
+    contact = await find_or_create_sms_contact(db, tenant_id, raw_from, moment, source=source)
     keyword = consent_keyword(body)
     if keyword is not None:
         status, word = keyword
@@ -216,19 +224,19 @@ async def record_inbound_sms(
             db,
             tenant_id=tenant_id,
             contact_id=contact.id,
-            channel=ConsentChannelEnum.SMS,
+            channel=CONSENT_FOR_CHANNEL[channel],
             status=status,
-            source="sms_keyword",
-            evidence=f"Inbound text '{word}'",
+            source=f"{source}_keyword",
+            evidence=f"Inbound message '{word}'",
             recorded_by_user_id=None,
         )
-    conversation = await get_or_create_conversation(db, tenant_id, contact, MessageChannelEnum.SMS)
+    conversation = await get_or_create_conversation(db, tenant_id, contact, channel)
     message = Message(
         id=uuid4(),
         tenant_id=tenant_id,
         conversation_id=conversation.id,
         direction=MessageDirectionEnum.INBOUND,
-        channel=MessageChannelEnum.SMS,
+        channel=channel,
         status=MessageStatusEnum.RECEIVED,
         body=body,
         provider_message_id=provider_message_id,

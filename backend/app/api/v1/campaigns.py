@@ -1,6 +1,6 @@
 """Campaigns: draft, preview the audience, schedule, pause, resume and cancel one-off messages."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -10,8 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.models import Campaign, CampaignStatusEnum, User
 from app.schemas.messaging import (
+    MAX_CALENDAR_DAYS,
+    AIDraftRequest,
+    AIDraftResponse,
     CampaignAudienceResponse,
+    CampaignCalendarItem,
+    CampaignCalendarResponse,
     CampaignCreate,
+    CampaignGoalResponse,
     CampaignListResponse,
     CampaignResponse,
     CampaignScheduleRequest,
@@ -23,14 +29,20 @@ from app.security.feature_gate import require_messaging_module
 from app.security.permissions import WRITE_ROLES
 from app.security.security import get_current_tenant_id, get_current_user, require_role
 from app.services import campaigns as service
+from app.services.ai_drafts import AIDraftDisabledError, AIDraftError, draft_campaign_content
 from app.services.clock import utc_now
 from app.services.messaging_policy import send_block_reason
+from app.services.provider_errors import ProviderNotConfiguredError
+from app.services.tracking import build_tracked_url, goal_progress
 
 router = APIRouter(
     prefix="/campaigns",
     tags=["Campaigns"],
     dependencies=[Depends(require_messaging_module)],
 )
+
+UTM_KEYS = ("utm_source", "utm_medium", "utm_campaign", "utm_content")
+GOAL_KEYS = ("goal_type", "goal_target")
 
 
 async def _load(db: AsyncSession, tenant_id: UUID, campaign_id: UUID) -> Campaign:
@@ -42,6 +54,13 @@ async def _load(db: AsyncSession, tenant_id: UUID, campaign_id: UUID) -> Campaig
 
 
 async def _to_response(db: AsyncSession, campaign: Campaign) -> CampaignResponse:
+    utm = {key: getattr(campaign, key) for key in UTM_KEYS if getattr(campaign, key)}
+    progress = await goal_progress(db, campaign)
+    goal = None
+    if progress is not None:
+        goal = CampaignGoalResponse(
+            type=progress.type, target=progress.target, achieved=progress.achieved, met=progress.met
+        )
     return CampaignResponse(
         id=campaign.id,
         name=campaign.name,
@@ -55,6 +74,10 @@ async def _to_response(db: AsyncSession, campaign: Campaign) -> CampaignResponse
         completed_at=campaign.completed_at,
         recipients=await service.recipient_counts(db, campaign.id),
         created_at=campaign.created_at,
+        target_url=campaign.target_url,
+        tracked_url=build_tracked_url(campaign.target_url, utm),
+        utm=utm,
+        goal=goal,
     )
 
 
@@ -120,12 +143,77 @@ async def create_campaign(
         body=data.body,
         segment=data.segment.model_dump(exclude_none=True),
         status=CampaignStatusEnum.DRAFT,
+        target_url=data.target_url,
+        utm_source=data.utm_source,
+        utm_medium=data.utm_medium,
+        utm_campaign=data.utm_campaign,
+        utm_content=data.utm_content,
+        goal_type=data.goal_type,
+        goal_target=data.goal_target,
     )
     db.add(campaign)
     await db.flush()
     await _audit(db, request, tenant_id, current_user.id, campaign, "campaign.create", {"channel": data.channel})
     await db.commit()
     return await _to_response(db, campaign)
+
+
+@router.get("/calendar", response_model=CampaignCalendarResponse)
+async def campaign_calendar(
+    start: date = Query(...),
+    end: date = Query(...),
+    current_user: User = Depends(get_current_user),
+    tenant_id: UUID = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Scheduled and sent campaigns from start to end, both days included. Drafts are not on the calendar."""
+    if end < start:
+        raise HTTPException(status_code=422, detail="end must be on or after start")
+    if (end - start).days + 1 > MAX_CALENDAR_DAYS:
+        raise HTTPException(status_code=422, detail=f"The calendar shows at most {MAX_CALENDAR_DAYS} days")
+    rows = await service.calendar_campaigns(db, tenant_id, start, end)
+    items = [
+        CampaignCalendarItem(
+            id=campaign.id,
+            name=campaign.name,
+            channel=campaign.channel,
+            status=campaign.status,
+            when=campaign.scheduled_at,
+        )
+        for campaign in rows
+    ]
+    return CampaignCalendarResponse(start=start, end=end, items=items)
+
+
+@router.post("/drafts", response_model=AIDraftResponse)
+async def draft_campaign(
+    request: Request,
+    data: AIDraftRequest,
+    current_user: User = Depends(require_role(*WRITE_ROLES)),
+    tenant_id: UUID = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """An AI draft of a subject and body. It is text for review: nothing is saved, scheduled or sent."""
+    try:
+        draft = await draft_campaign_content(db, tenant_id, brief=data.brief, channel=data.channel)
+    except AIDraftDisabledError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except ProviderNotConfiguredError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except AIDraftError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    await record_audit(
+        db,
+        request=request,
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        action="campaign.ai_draft",
+        resource_type="campaign_draft",
+        resource_id="new",
+        changes={"channel": data.channel},
+    )
+    await db.commit()
+    return AIDraftResponse(subject=draft["subject"], body=draft["body"])
 
 
 @router.get("/{campaign_id}", response_model=CampaignResponse)
@@ -161,6 +249,11 @@ async def update_campaign(
         campaign.body = data.body
     if "segment" in sent and data.segment is not None:
         campaign.segment = data.segment.model_dump(exclude_none=True)
+    for key in ("target_url", *UTM_KEYS, *GOAL_KEYS):
+        if key in sent:
+            setattr(campaign, key, getattr(data, key))
+    if (campaign.goal_type is None) != (campaign.goal_target is None):
+        raise HTTPException(status_code=422, detail="A goal needs both a type and a target")
     if campaign.channel == "email" and not campaign.subject:
         raise HTTPException(status_code=422, detail="An email campaign needs a subject")
     if campaign.channel != "email" and len(campaign.body) > MAX_SMS_CHARACTERS:

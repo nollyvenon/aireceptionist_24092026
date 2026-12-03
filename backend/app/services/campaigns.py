@@ -8,6 +8,7 @@ A provider refusal is recorded on the recipient as failed and is not retried aut
 """
 
 import logging
+from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
 from sqlalchemy import func, select, update
@@ -60,6 +61,26 @@ def audience_query(tenant_id: UUID, segment: dict):
 
 async def audience(db: AsyncSession, tenant_id: UUID, segment: dict) -> list[Contact]:
     return list((await db.execute(audience_query(tenant_id, segment))).scalars().all())
+
+
+async def calendar_campaigns(db: AsyncSession, tenant_id: UUID, start: date, end: date) -> list[Campaign]:
+    """Campaigns whose scheduled send falls on a day from start to end, both inclusive, in time order.
+
+    Drafts have no send time yet, so they are not on the calendar.
+    """
+    window_start = datetime.combine(start, time.min)
+    window_end = datetime.combine(end + timedelta(days=1), time.min)
+    result = await db.execute(
+        select(Campaign)
+        .where(
+            Campaign.tenant_id == tenant_id,
+            Campaign.scheduled_at.is_not(None),
+            Campaign.scheduled_at >= window_start,
+            Campaign.scheduled_at < window_end,
+        )
+        .order_by(Campaign.scheduled_at, Campaign.id)
+    )
+    return list(result.scalars().all())
 
 
 async def _count_recipients(db: AsyncSession, campaign_id: UUID, status: str | None = None) -> int:

@@ -65,4 +65,4 @@ def test_the_session_version_revision_is_the_head(scratch_url: str) -> None:
 
     script = ScriptDirectory.from_config(_alembic_config())
 
-    assert script.get_current_head() == "008"
+    assert script.get_current_head() == "009"

@@ -63,6 +63,12 @@ class Settings(BaseSettings):
     MESSAGING_MODULE_ENABLED: bool = False
     # Most messages one contact may receive in 24 hours across all campaigns and replies.
     MESSAGE_FREQUENCY_CAP_PER_DAY: int = 3
+    # Kill switch for AI-drafted campaign content. Off by default; drafts are never sent automatically.
+    AI_FEATURES_ENABLED: bool = False
+    # Shared secret the email provider signs inbound mail with (HMAC-SHA256 over the raw body).
+    EMAIL_INBOUND_SECRET: str = ""
+    # Domain whose local part is the workspace slug, e.g. acme@inbound.example.com.
+    EMAIL_INBOUND_DOMAIN: str = ""
 
     # Public origin that Twilio reaches (for example https://voice.example.com). Webhook
     # signatures are checked against this origin, so it must match what Twilio calls.

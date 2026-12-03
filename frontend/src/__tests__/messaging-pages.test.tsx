@@ -5,6 +5,7 @@ import CampaignsPage from '@/app/dashboard/campaigns/page'
 const mockGet = jest.fn()
 const mockPost = jest.fn()
 const mockPatch = jest.fn()
+const mockDelete = jest.fn()
 
 jest.mock('@/lib/api', () => {
   const actual = jest.requireActual('@/lib/api')
@@ -15,6 +16,7 @@ jest.mock('@/lib/api', () => {
       get: (...args: unknown[]) => mockGet(...args),
       post: (...args: unknown[]) => mockPost(...args),
       patch: (...args: unknown[]) => mockPatch(...args),
+      delete: (...args: unknown[]) => mockDelete(...args),
     },
   }
 })
@@ -43,6 +45,7 @@ beforeEach(() => {
   mockGet.mockReset()
   mockPost.mockReset()
   mockPatch.mockReset()
+  mockDelete.mockReset()
 })
 
 describe('inbox page', () => {
@@ -102,9 +105,7 @@ describe('inbox page', () => {
       url === '/v1/conversations' ? Promise.resolve({ data: { items: [conversation] } }) : Promise.resolve({ data: thread }),
     )
     mockPost.mockImplementation((url: string) =>
-      url.endsWith('/messages')
-        ? rejectWith('The contact has opted out of sms')
-        : Promise.resolve({ data: {} }),
+      url.endsWith('/messages') ? rejectWith('The contact has opted out of sms') : Promise.resolve({ data: {} }),
     )
     render(<InboxPage />)
     fireEvent.click(await screen.findByText('Ada Lovelace'))
@@ -158,6 +159,34 @@ describe('inbox page', () => {
     )
   })
 
+  it('shows only unassigned conversations when that queue is chosen', async () => {
+    mockGet.mockResolvedValue({ data: { items: [] } })
+    render(<InboxPage />)
+    await screen.findByText('No conversations yet.')
+
+    fireEvent.change(screen.getByLabelText('Queue'), { target: { value: 'unassigned' } })
+
+    await waitFor(() =>
+      expect(mockGet).toHaveBeenLastCalledWith('/v1/conversations', {
+        params: { page_size: 100, unread_only: false, queue: 'unassigned' },
+      }),
+    )
+  })
+
+  it('shows the conversations assigned to the signed-in person', async () => {
+    mockGet.mockResolvedValue({ data: { items: [conversation] } })
+    render(<InboxPage />)
+    await screen.findByText('Ada Lovelace')
+
+    fireEvent.change(screen.getByLabelText('Queue'), { target: { value: 'mine' } })
+
+    await waitFor(() =>
+      expect(mockGet).toHaveBeenLastCalledWith('/v1/conversations', {
+        params: { page_size: 100, unread_only: false, queue: 'mine' },
+      }),
+    )
+  })
+
   it('reports when conversations cannot be loaded', async () => {
     mockGet.mockImplementation(() => rejectWith('Not allowed'))
     render(<InboxPage />)
@@ -176,9 +205,24 @@ const campaign = {
   recipients: { pending: 0, sent: 0, failed: 0, skipped: 0 },
 }
 
+const template = { id: 'tp1', name: 'Welcome note', channel: 'sms', subject: null, body: 'Thanks for calling us' }
+
+type Responder = (url: string, params?: unknown) => Promise<{ data: unknown }> | undefined
+
+// Answers each GET the way the server would: campaigns, templates and the audience are separate endpoints.
+function campaignGets(items: unknown[], extra: Responder = () => undefined, templates: unknown[] = []) {
+  return (url: string, params?: unknown) => {
+    const custom = extra(url, params)
+    if (custom) return custom
+    if (url === '/v1/campaigns') return Promise.resolve({ data: { items } })
+    if (url === '/v1/message-templates') return Promise.resolve({ data: { items: templates } })
+    return Promise.resolve({ data: { items: [] } })
+  }
+}
+
 describe('campaigns page', () => {
   it('creates a draft with a tag segment', async () => {
-    mockGet.mockResolvedValue({ data: { items: [] } })
+    mockGet.mockImplementation(campaignGets([]))
     mockPost.mockResolvedValue({ data: campaign })
     render(<CampaignsPage />)
     await screen.findByText('No campaigns yet.')
@@ -198,7 +242,7 @@ describe('campaigns page', () => {
   })
 
   it('asks for a subject when the channel is email and sends it with the draft', async () => {
-    mockGet.mockResolvedValue({ data: { items: [] } })
+    mockGet.mockImplementation(campaignGets([]))
     mockPost.mockResolvedValue({ data: { ...campaign, channel: 'email' } })
     render(<CampaignsPage />)
     await screen.findByText('No campaigns yet.')
@@ -214,11 +258,187 @@ describe('campaigns page', () => {
     )
   })
 
+  it('sends the tracking link, UTM values and goal only when they are filled in', async () => {
+    mockGet.mockImplementation(campaignGets([]))
+    mockPost.mockResolvedValue({ data: campaign })
+    render(<CampaignsPage />)
+    await screen.findByText('No campaigns yet.')
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Spring offer' } })
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Book before Friday' } })
+    fireEvent.change(screen.getByLabelText('Destination link'), { target: { value: ' https://shop.example.com/spring ' } })
+    fireEvent.change(screen.getByLabelText('UTM source'), { target: { value: 'voicedesk' } })
+    fireEvent.change(screen.getByLabelText('UTM medium'), { target: { value: '   ' } })
+    fireEvent.change(screen.getByLabelText('Conversion goal'), { target: { value: 'reply' } })
+    fireEvent.change(screen.getByLabelText('Goal target'), { target: { value: '25' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    await waitFor(() => expect(mockPost).toHaveBeenCalled())
+    expect(mockPost).toHaveBeenCalledWith('/v1/campaigns', {
+      name: 'Spring offer',
+      channel: 'sms',
+      body: 'Book before Friday',
+      segment: {},
+      target_url: 'https://shop.example.com/spring',
+      utm_source: 'voicedesk',
+      goal_type: 'reply',
+      goal_target: 25,
+    })
+  })
+
+  it('shows the tracked link and goal progress of a campaign', async () => {
+    const tracked = {
+      ...campaign,
+      tracked_url: 'https://shop.example.com/spring?utm_source=voicedesk',
+      goal: { type: 'appointment', target: 10, achieved: 4, met: false },
+    }
+    mockGet.mockImplementation(campaignGets([tracked]))
+    render(<CampaignsPage />)
+
+    expect(await screen.findByText(/Tracked link: https:\/\/shop\.example\.com\/spring/)).toBeInTheDocument()
+    expect(screen.getByText('Goal: 4 of 10 bookings')).toBeInTheDocument()
+  })
+
+  it('marks a met goal and falls back to a generic noun for an unknown goal type', async () => {
+    const met = { ...campaign, goal: { type: 'signup', target: 2, achieved: 3, met: true } }
+    mockGet.mockImplementation(campaignGets([met]))
+    render(<CampaignsPage />)
+
+    expect(await screen.findByText('Goal: 3 of 2 results (met)')).toBeInTheDocument()
+  })
+
+  it('starts a campaign from a template and fills its text', async () => {
+    mockGet.mockImplementation(campaignGets([], undefined, [template]))
+    render(<CampaignsPage />)
+    await screen.findByRole('option', { name: 'Welcome note' })
+
+    fireEvent.change(screen.getByLabelText('Start from a template'), { target: { value: 'tp1' } })
+
+    expect(screen.getByLabelText('Message')).toHaveValue('Thanks for calling us')
+    expect(screen.getByLabelText('Name')).toHaveValue('Welcome note')
+    expect(screen.getByRole('button', { name: 'Delete template' })).toBeInTheDocument()
+  })
+
+  it('saves the current text as a template and reports it', async () => {
+    mockGet.mockImplementation(campaignGets([]))
+    mockPost.mockResolvedValue({ data: template })
+    render(<CampaignsPage />)
+    await screen.findByText('No campaigns yet.')
+
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Follow up soon' } })
+    fireEvent.change(screen.getByLabelText('Template name'), { target: { value: 'Follow up' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save as template' }))
+
+    expect(await screen.findByText('Template saved.')).toBeInTheDocument()
+    expect(mockPost).toHaveBeenCalledWith('/v1/message-templates', {
+      name: 'Follow up',
+      channel: 'sms',
+      subject: undefined,
+      body: 'Follow up soon',
+    })
+  })
+
+  it('keeps Save as template disabled until a name and a message are present', async () => {
+    mockGet.mockImplementation(campaignGets([]))
+    render(<CampaignsPage />)
+    await screen.findByText('No campaigns yet.')
+
+    expect(screen.getByRole('button', { name: 'Save as template' })).toBeDisabled()
+  })
+
+  it('deletes the selected template', async () => {
+    mockGet.mockImplementation(campaignGets([], undefined, [template]))
+    mockDelete.mockResolvedValue({ data: {} })
+    render(<CampaignsPage />)
+    await screen.findByRole('option', { name: 'Welcome note' })
+    fireEvent.change(screen.getByLabelText('Start from a template'), { target: { value: 'tp1' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete template' }))
+
+    expect(await screen.findByText('Template deleted.')).toBeInTheDocument()
+    expect(mockDelete).toHaveBeenCalledWith('/v1/message-templates/tp1')
+  })
+
+  it('drafts the text with AI and fills it in for review', async () => {
+    mockGet.mockImplementation(campaignGets([]))
+    mockPost.mockImplementation((url: string) =>
+      url === '/v1/campaigns/drafts'
+        ? Promise.resolve({
+            data: { subject: '', body: 'Facials 10% off', ai_generated: true, note: 'Written by AI. Review and edit it.' },
+          })
+        : Promise.resolve({ data: {} }),
+    )
+    render(<CampaignsPage />)
+    await screen.findByText('No campaigns yet.')
+
+    expect(screen.getByRole('button', { name: 'Draft with AI' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('AI brief (optional)'), { target: { value: 'Spring facial offer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Draft with AI' }))
+
+    expect(await screen.findByText('Written by AI. Review and edit it.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Message')).toHaveValue('Facials 10% off')
+    expect(mockPost).toHaveBeenCalledWith('/v1/campaigns/drafts', { brief: 'Spring facial offer', channel: 'sms' })
+  })
+
+  it('reports when an AI draft is not available', async () => {
+    mockGet.mockImplementation(campaignGets([]))
+    mockPost.mockImplementation(() => rejectWith('AI drafting is switched off on this server.'))
+    render(<CampaignsPage />)
+    await screen.findByText('No campaigns yet.')
+
+    fireEvent.change(screen.getByLabelText('AI brief (optional)'), { target: { value: 'Spring offer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Draft with AI' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('AI drafting is switched off on this server.')
+  })
+
+  it('shows the campaigns scheduled in a date range', async () => {
+    mockGet.mockImplementation(
+      campaignGets([], (url) =>
+        url === '/v1/campaigns/calendar'
+          ? Promise.resolve({
+              data: {
+                start: '2031-01-10',
+                end: '2031-01-12',
+                items: [{ id: 'cp2', name: 'Friday reminder', channel: 'sms', status: 'scheduled', when: '2031-01-10T09:00:00' }],
+              },
+            })
+          : undefined,
+      ),
+    )
+    render(<CampaignsPage />)
+    await screen.findByText('No campaigns yet.')
+
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2031-01-10' } })
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2031-01-12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Show calendar' }))
+
+    const list = await screen.findByLabelText('Campaign calendar')
+    expect(within(list).getByText(/Friday reminder/)).toBeInTheDocument()
+    expect(mockGet).toHaveBeenCalledWith('/v1/campaigns/calendar', { params: { start: '2031-01-10', end: '2031-01-12' } })
+  })
+
+  it('says when nothing is scheduled in the chosen range', async () => {
+    mockGet.mockImplementation(
+      campaignGets([], (url) =>
+        url === '/v1/campaigns/calendar' ? Promise.resolve({ data: { start: '', end: '', items: [] } }) : undefined,
+      ),
+    )
+    render(<CampaignsPage />)
+    await screen.findByText('No campaigns yet.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show calendar' }))
+
+    expect(await screen.findByText('Nothing is scheduled in this range.')).toBeInTheDocument()
+  })
+
   it('previews the audience with the reasons contacts would be skipped', async () => {
-    mockGet.mockImplementation((url: string) =>
-      url.endsWith('/audience')
-        ? Promise.resolve({ data: { matched: 3, eligible: 1, blocked: { 'No consent is recorded to contact the person by sms': 2 } } })
-        : Promise.resolve({ data: { items: [campaign] } }),
+    mockGet.mockImplementation(
+      campaignGets([campaign], (url) =>
+        url.endsWith('/audience')
+          ? Promise.resolve({ data: { matched: 3, eligible: 1, blocked: { 'No consent is recorded to contact the person by sms': 2 } } })
+          : undefined,
+      ),
     )
     render(<CampaignsPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Preview audience' }))
@@ -229,7 +449,7 @@ describe('campaigns page', () => {
   })
 
   it('schedules a draft and reports it', async () => {
-    mockGet.mockResolvedValue({ data: { items: [campaign] } })
+    mockGet.mockImplementation(campaignGets([campaign]))
     mockPost.mockResolvedValue({ data: { ...campaign, status: 'scheduled' } })
     render(<CampaignsPage />)
 
@@ -240,7 +460,7 @@ describe('campaigns page', () => {
   })
 
   it('pauses, resumes and cancels according to the status', async () => {
-    mockGet.mockResolvedValue({ data: { items: [{ ...campaign, status: 'scheduled' }] } })
+    mockGet.mockImplementation(campaignGets([{ ...campaign, status: 'scheduled' }]))
     mockPost.mockResolvedValue({ data: {} })
     render(<CampaignsPage />)
 
@@ -252,7 +472,7 @@ describe('campaigns page', () => {
   })
 
   it('offers resume for a paused campaign and reports a conflict', async () => {
-    mockGet.mockResolvedValue({ data: { items: [{ ...campaign, status: 'paused' }] } })
+    mockGet.mockImplementation(campaignGets([{ ...campaign, status: 'paused' }]))
     mockPost.mockImplementation(() => rejectWith('Only a paused campaign can be resumed'))
     render(<CampaignsPage />)
 
@@ -262,7 +482,7 @@ describe('campaigns page', () => {
   })
 
   it('shows no actions for a finished campaign', async () => {
-    mockGet.mockResolvedValue({ data: { items: [{ ...campaign, status: 'completed' }] } })
+    mockGet.mockImplementation(campaignGets([{ ...campaign, status: 'completed' }]))
     render(<CampaignsPage />)
 
     await screen.findByText('Spring offer')
@@ -271,7 +491,7 @@ describe('campaigns page', () => {
   })
 
   it('cancels a draft', async () => {
-    mockGet.mockResolvedValue({ data: { items: [campaign] } })
+    mockGet.mockImplementation(campaignGets([campaign]))
     mockPost.mockResolvedValue({ data: {} })
     render(<CampaignsPage />)
 
@@ -280,17 +500,30 @@ describe('campaigns page', () => {
     expect(await screen.findByText('Campaign cancelled.')).toBeInTheDocument()
   })
 
-  it('reports when the audience preview fails and when the campaigns cannot be loaded', async () => {
-    mockGet.mockResolvedValueOnce({ data: { items: [campaign] } })
-    mockGet.mockImplementationOnce(() => rejectWith('The segment is too large'))
-    const { unmount } = render(<CampaignsPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Preview audience' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('The segment is too large')
-    unmount()
+  it('reports when the audience preview fails', async () => {
+    mockGet.mockImplementation(
+      campaignGets([campaign], (url) => (url.endsWith('/audience') ? rejectWith('The segment is too large') : undefined)),
+    )
+    render(<CampaignsPage />)
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview audience' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The segment is too large')
+  })
+
+  it('reports when the campaigns cannot be loaded', async () => {
     mockGet.mockImplementation(() => rejectWith('Campaigns are unavailable'))
     render(<CampaignsPage />)
+
     expect(await screen.findByRole('alert')).toHaveTextContent('Campaigns are unavailable')
   })
-})
 
+  it('reports when the templates cannot be loaded', async () => {
+    mockGet.mockImplementation((url: string) =>
+      url === '/v1/message-templates' ? rejectWith('Templates are unavailable') : campaignGets([])(url),
+    )
+    render(<CampaignsPage />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Templates are unavailable')
+  })
+})

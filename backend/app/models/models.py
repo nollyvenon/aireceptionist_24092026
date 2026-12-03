@@ -1025,6 +1025,15 @@ class Campaign(Base):
     subject = Column(String(255), nullable=True)
     body = Column(Text, nullable=False)
     segment = Column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Tracking: the destination link and UTM parameters the builder appends to it.
+    target_url = Column(String(500), nullable=True)
+    utm_source = Column(String(100), nullable=True)
+    utm_medium = Column(String(100), nullable=True)
+    utm_campaign = Column(String(100), nullable=True)
+    utm_content = Column(String(100), nullable=True)
+    # Conversion goal: a reply from a recipient, or an appointment booked by one, after the campaign starts.
+    goal_type = Column(String(20), nullable=True)
+    goal_target = Column(Integer, nullable=True)
     status = Column(String(12), nullable=False, default=CampaignStatusEnum.DRAFT, server_default=CampaignStatusEnum.DRAFT, index=True)
     # Bumped on every schedule and resume, so each dispatch gets fresh job keys and an old one cannot duplicate sends.
     dispatch_epoch = Column(Integer, nullable=False, default=0, server_default="0")
@@ -1054,4 +1063,29 @@ class CampaignRecipient(Base):
 
     __table_args__ = (
         UniqueConstraint("campaign_id", "contact_id", name="uq_campaign_recipients_campaign_contact"),
+    )
+
+
+class CampaignGoalEnum:
+    REPLY = "reply"
+    APPOINTMENT = "appointment"
+    ALL = (REPLY, APPOINTMENT)
+
+
+class MessageTemplate(Base):
+    """A reusable message body that campaigns start from. Names are unique within a workspace."""
+    __tablename__ = "message_templates"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    name = Column(String(150), nullable=False)
+    channel = Column(String(20), nullable=False)
+    subject = Column(String(255), nullable=True)
+    body = Column(Text, nullable=False)
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "name", name="uq_message_templates_tenant_name"),
     )
