@@ -21,6 +21,9 @@ from app.api.v1.consents import router as consents_router
 from app.api.v1.telephony import router as telephony_router
 from app.api.v1.account import router as account_router
 from app.api.v1.users import router as users_router
+from app.api.v1.conversations import router as conversations_router
+from app.api.v1.campaigns import router as campaigns_router
+from app.api.v1.messaging_webhooks import router as messaging_webhooks_router
 
 router = APIRouter(prefix="/api/v1")
 
@@ -47,3 +50,6 @@ router.include_router(providers_router)
 router.include_router(receptionist_router)
 router.include_router(consents_router)
 router.include_router(telephony_router)
+router.include_router(conversations_router)
+router.include_router(campaigns_router)
+router.include_router(messaging_webhooks_router)

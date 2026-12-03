@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     # CRM modules (companies, leads, pipelines, deals, tasks, activities, contact tools) ship
     # behind this flag and are off until a workspace owner's rollout enables them.
     CRM_MODULE_ENABLED: bool = False
+    # Messaging (SMS, email, WhatsApp, inbox, campaigns) ships behind this flag, off until enabled.
+    MESSAGING_MODULE_ENABLED: bool = False
+    # Most messages one contact may receive in 24 hours across all campaigns and replies.
+    MESSAGE_FREQUENCY_CAP_PER_DAY: int = 3
 
     # Public origin that Twilio reaches (for example https://voice.example.com). Webhook
     # signatures are checked against this origin, so it must match what Twilio calls.

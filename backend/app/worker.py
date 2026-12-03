@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 
 from app.database import AsyncSessionLocal
 from app.services import call_lifecycle  # noqa: F401 - importing registers the job kinds this worker runs
+from app.services import campaigns  # noqa: F401 - registers the campaign send job
 from app.services.call_lifecycle import enqueue_daily_retention
 from app.services.clock import utc_now
 from app.services.jobs import run_due_jobs

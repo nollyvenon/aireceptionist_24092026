@@ -37,6 +37,8 @@ os.environ.setdefault("PUBLIC_BASE_URL", "https://voice.voicedesk.test")
 os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
 # CRM modules are enabled for the suite; the feature-gate tests switch them off.
 os.environ.setdefault("CRM_MODULE_ENABLED", "true")
+# Messaging is enabled for the suite; the feature-gate tests switch it off.
+os.environ.setdefault("MESSAGING_MODULE_ENABLED", "true")
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402
@@ -109,3 +111,18 @@ def client() -> Iterator[TestClient]:
 @pytest.fixture
 def seed(client: TestClient) -> Seed:
     return Seed(client)
+
+
+@pytest.fixture
+def channel(monkeypatch):
+    """A recording messaging channel. Every outbound message in the test goes here instead of a provider."""
+    from app.services import messaging
+    from tests.messaging_fakes import RecordingChannel
+
+    fake = RecordingChannel()
+
+    async def build(db, tenant_id, channel_name):
+        return fake
+
+    monkeypatch.setattr(messaging, "build_channel", build)
+    return fake

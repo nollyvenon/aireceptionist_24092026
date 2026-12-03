@@ -16,6 +16,8 @@ describe('isFeatureEnabled', () => {
     ['automations', 'NEXT_PUBLIC_FEATURE_AUTOMATIONS'],
     ['analytics', 'NEXT_PUBLIC_FEATURE_ANALYTICS'],
     ['legalPages', 'NEXT_PUBLIC_FEATURE_LEGAL_PAGES'],
+    ['crm', 'NEXT_PUBLIC_FEATURE_CRM'],
+    ['messaging', 'NEXT_PUBLIC_FEATURE_MESSAGING'],
   ] as const)('%s is off unless %s is exactly "true"', (feature, variable) => {
     delete process.env[variable]
     expect(isFeatureEnabled(feature)).toBe(false)

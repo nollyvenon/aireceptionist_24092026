@@ -28,6 +28,8 @@ const MENU_ITEMS: MenuItem[] = [
   { href: '/dashboard/leads', label: 'Leads', icon: '🎯', feature: 'crm' },
   { href: '/dashboard/pipeline', label: 'Pipeline', icon: '💼', feature: 'crm' },
   { href: '/dashboard/tasks', label: 'Tasks', icon: '✅', feature: 'crm' },
+  { href: '/dashboard/inbox', label: 'Inbox', icon: '💬', feature: 'messaging' },
+  { href: '/dashboard/campaigns', label: 'Campaigns', icon: '📣', feature: 'messaging' },
   { href: '/dashboard/settings', label: 'Settings', icon: '⚙️' },
   { href: '/dashboard/team', label: 'Team', icon: '👥' },
   { href: '/dashboard/settings/security', label: 'Security', icon: '🔐' },

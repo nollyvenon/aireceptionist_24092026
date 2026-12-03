@@ -910,3 +910,148 @@ class Activity(Base):
     body = Column(Text, nullable=True)
 
     created_at = Column(DateTime, server_default=func.now(), index=True)
+
+
+# ==================== Communications (Phase 4) ====================
+
+class ConversationStatusEnum:
+    OPEN = "open"
+    CLOSED = "closed"
+    ALL = (OPEN, CLOSED)
+
+
+class ConversationPriorityEnum:
+    NORMAL = "normal"
+    HIGH = "high"
+    ALL = (NORMAL, HIGH)
+
+
+class MessageChannelEnum:
+    SMS = "sms"
+    EMAIL = "email"
+    WHATSAPP = "whatsapp"
+    # Outbound channels a contact can be reached on. A note is internal and never sent.
+    OUTBOUND = (SMS, EMAIL, WHATSAPP)
+
+
+class MessageDirectionEnum:
+    INBOUND = "inbound"
+    OUTBOUND = "outbound"
+    NOTE = "note"
+    ALL = (INBOUND, OUTBOUND, NOTE)
+
+
+class MessageStatusEnum:
+    QUEUED = "queued"
+    SENT = "sent"
+    DELIVERED = "delivered"
+    READ = "read"
+    FAILED = "failed"
+    RECEIVED = "received"
+    NOTE = "note"
+
+
+class CampaignStatusEnum:
+    DRAFT = "draft"
+    SCHEDULED = "scheduled"
+    RUNNING = "running"
+    PAUSED = "paused"
+    CANCELLED = "cancelled"
+    COMPLETED = "completed"
+    ALL = (DRAFT, SCHEDULED, RUNNING, PAUSED, CANCELLED, COMPLETED)
+
+
+class CampaignRecipientStatusEnum:
+    PENDING = "pending"
+    SENT = "sent"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
+class Conversation(Base):
+    """One thread per contact and channel. Staff see it in the inbox and reply from it."""
+    __tablename__ = "conversations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False, index=True)
+    assignee_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    channel = Column(String(20), nullable=False)
+    status = Column(String(10), nullable=False, default=ConversationStatusEnum.OPEN, server_default=ConversationStatusEnum.OPEN, index=True)
+    priority = Column(String(10), nullable=False, default=ConversationPriorityEnum.NORMAL, server_default=ConversationPriorityEnum.NORMAL)
+    unread_count = Column(Integer, nullable=False, default=0, server_default="0")
+    last_message_at = Column(DateTime, nullable=True, index=True)
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    messages = relationship("Message", back_populates="conversation", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "contact_id", "channel", name="uq_conversations_tenant_contact_channel"),
+    )
+
+
+class Message(Base):
+    """A message or internal note. provider_message_id is unique, so a redelivered webhook stores nothing twice."""
+    __tablename__ = "messages"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+    campaign_id = Column(UUID(as_uuid=True), ForeignKey("campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
+    author_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    direction = Column(String(10), nullable=False)
+    channel = Column(String(20), nullable=False)
+    status = Column(String(12), nullable=False)
+    body = Column(Text, nullable=False)
+    subject = Column(String(255), nullable=True)
+    provider_message_id = Column(String(255), nullable=True, unique=True)
+    error = Column(String(500), nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+
+    conversation = relationship("Conversation", back_populates="messages")
+
+
+class Campaign(Base):
+    """A one-off message to a segment of contacts. Audience is captured when scheduled and checked again at each send."""
+    __tablename__ = "campaigns"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    name = Column(String(150), nullable=False)
+    channel = Column(String(20), nullable=False)
+    subject = Column(String(255), nullable=True)
+    body = Column(Text, nullable=False)
+    segment = Column(JSONB, nullable=False, default=dict, server_default="{}")
+    status = Column(String(12), nullable=False, default=CampaignStatusEnum.DRAFT, server_default=CampaignStatusEnum.DRAFT, index=True)
+    # Bumped on every schedule and resume, so each dispatch gets fresh job keys and an old one cannot duplicate sends.
+    dispatch_epoch = Column(Integer, nullable=False, default=0, server_default="0")
+    scheduled_at = Column(DateTime, nullable=True)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    recipients = relationship("CampaignRecipient", back_populates="campaign", cascade="all, delete-orphan")
+
+
+class CampaignRecipient(Base):
+    """One contact in a campaign's audience, with the outcome of its send."""
+    __tablename__ = "campaign_recipients"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    campaign_id = Column(UUID(as_uuid=True), ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False, index=True)
+    status = Column(String(10), nullable=False, default=CampaignRecipientStatusEnum.PENDING, server_default=CampaignRecipientStatusEnum.PENDING, index=True)
+    reason = Column(String(255), nullable=True)
+    message_id = Column(UUID(as_uuid=True), ForeignKey("messages.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    campaign = relationship("Campaign", back_populates="recipients")
+
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "contact_id", name="uq_campaign_recipients_campaign_contact"),
+    )

@@ -149,6 +149,8 @@ class ContactCreate(BaseModel):
     phone: Optional[str] = None
     job_title: Optional[str] = None
     company_id: Optional[UUID] = None
+    # Tags drive campaign segments, so they are accepted when a contact is created as well as on update.
+    tags: List[str] = Field(default_factory=list)
 
 
 class ContactUpdate(BaseModel):

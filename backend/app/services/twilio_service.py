@@ -109,6 +109,26 @@ class TwilioService:
             logger.error(f"Error creating call: {e}")
             raise
 
+    def send_message(
+        self,
+        from_address: str,
+        to_address: str,
+        body: str,
+        status_callback: Optional[str] = None,
+    ) -> str:
+        """Send an SMS or WhatsApp message and return Twilio's message SID. Delivery is reported to status_callback."""
+        client = self._require_client()
+        options = {"to": to_address, "from_": from_address, "body": body}
+        if status_callback:
+            options["status_callback"] = status_callback
+        try:
+            message = client.messages.create(**options)
+            logger.info("Created message %s", message.sid)
+            return message.sid
+        except Exception as e:
+            logger.error("Error sending message: %s", e)
+            raise
+
     def start_recording(self, call_sid: str, status_callback_url: str) -> str:
         """Start recording a live call. Returns the recording SID; completion is posted to the callback."""
         client = self._require_client()
