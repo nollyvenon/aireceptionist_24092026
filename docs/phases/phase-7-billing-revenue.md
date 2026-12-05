@@ -23,8 +23,8 @@ takes the payment. This phase adds:
 1. **Platform Stripe account, not the workspace connection.** Subscriptions use `STRIPE_SECRET_KEY`,
    `STRIPE_PUBLISHABLE_KEY` and `STRIPE_WEBHOOK_SECRET` from the environment, with price ids from
    `STRIPE_PRICE_PROFESSIONAL|BUSINESS|ENTERPRISE`. The workspace Stripe connection under
-   Settings > Providers is unchanged. This needs the user's confirmation, because the root
-   `.env.example` says Stripe keys are entered under Settings > Providers.
+   Settings > Providers is unchanged. Confirmed by the user on 2026-12-05. The root `.env.example`
+   (line 3) still says Stripe keys are entered under Settings > Providers; see Known gaps.
 2. **Starter is free and has no Stripe price.** A tenant with no subscription is on starter.
    Paid plans require Stripe Checkout. Moving to starter cancels the Stripe subscription at period
    end.
@@ -171,4 +171,7 @@ Known gaps:
 - `test_settings` subprocess tests can exceed their timeout under machine load.
 - The live Stripe test-mode round trip has not been run; it needs the user's `sk_test_` key and
   price ids.
-- The platform Stripe account (Decision 1) still needs the user's confirmation.
+- The root `.env.example` (line 3) says Stripe keys are entered under Settings > Providers. That
+  describes the workspace connection, not the platform account in Decision 1. The platform keys are
+  documented in `backend/.env.example`. Which env file the deploy reads for them still needs a
+  decision before go-live.
