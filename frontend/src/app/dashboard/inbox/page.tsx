@@ -1,6 +1,8 @@
 'use client'
 
 import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { ReplyDraftPanel } from '@/components/copilot/reply-draft-panel'
+import { isFeatureEnabled } from '@/lib/features'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
@@ -46,6 +48,7 @@ export default function InboxPage() {
   const [queue, setQueue] = useState<Queue>('all')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const copilotEnabled = isFeatureEnabled('copilot')
 
   const loadList = useCallback(async () => {
     // The "all" queue is the default, so it is not sent; the request stays the same as before queues existed.
@@ -210,6 +213,13 @@ export default function InboxPage() {
                 />
                 <Button type="submit" disabled={!reply.trim() || thread.status !== 'open'}>Send reply</Button>
               </form>
+              {copilotEnabled && selectedId && (
+                <ReplyDraftPanel
+                  key={selectedId}
+                  conversationId={selectedId}
+                  onUse={(draft) => setReply(draft.body)}
+                />
+              )}
               <form onSubmit={addNote} className="space-y-2">
                 <label htmlFor="note" className="text-sm font-medium">Internal note (never sent)</label>
                 <textarea

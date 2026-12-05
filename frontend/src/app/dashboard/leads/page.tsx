@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
+import { NextActionsPanel } from '@/components/copilot/next-actions-panel'
+import { isFeatureEnabled } from '@/lib/features'
 
 const STATUSES = ['new', 'contacted', 'qualified', 'unqualified', 'junk'] as const
 
@@ -29,6 +31,8 @@ export default function LeadsPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [copilotLeadId, setCopilotLeadId] = useState<string | null>(null)
+  const copilotEnabled = isFeatureEnabled('copilot')
 
   const load = useCallback(async () => {
     const response = await api.get('/v1/leads', { params: { page_size: 100 } })
@@ -164,6 +168,16 @@ export default function LeadsPage() {
                         <Button type="button" variant="outline" onClick={() => convert(lead.id)}>
                           Convert
                         </Button>
+                        {copilotEnabled && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            aria-label={`Suggest next steps for ${lead.first_name}`}
+                            onClick={() => setCopilotLeadId(lead.id)}
+                          >
+                            Next steps
+                          </Button>
+                        )}
                       </>
                     )}
                   </div>
@@ -173,6 +187,8 @@ export default function LeadsPage() {
           )}
         </CardContent>
       </Card>
+
+      {copilotEnabled && copilotLeadId && <NextActionsPanel key={copilotLeadId} kind="leads" id={copilotLeadId} />}
     </div>
   )
 }

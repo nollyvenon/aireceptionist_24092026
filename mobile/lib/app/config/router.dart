@@ -6,6 +6,7 @@ import 'package:voicedesk_mobile/features/calls/presentation/screens/calls_scree
 import 'package:voicedesk_mobile/features/contacts/presentation/screens/contacts_screen.dart';
 import 'package:voicedesk_mobile/features/appointments/presentation/screens/appointments_screen.dart';
 import 'package:voicedesk_mobile/features/settings/presentation/screens/settings_screen.dart';
+import 'package:voicedesk_mobile/features/copilot/presentation/screens/copilot_screen.dart';
 
 final List<GoRoute> appRoutes = [
   GoRoute(
@@ -35,5 +36,9 @@ final List<GoRoute> appRoutes = [
   GoRoute(
     path: '/settings',
     builder: (context, state) => const SettingsScreen(),
+  ),
+  GoRoute(
+    path: '/copilot',
+    builder: (context, state) => const CopilotScreen(),
   ),
 ];
