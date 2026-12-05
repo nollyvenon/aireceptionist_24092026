@@ -9,7 +9,8 @@ const config = {
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
   },
-  testMatch: ['<rootDir>/src/**/__tests__/**/*.test.{ts,tsx}'],
+  // No <rootDir> prefix: on Windows the absolute root uses backslashes, which the glob cannot match.
+  testMatch: ['**/src/**/__tests__/**/*.test.{ts,tsx}'],
   collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/**/*.d.ts'],
   coverageReporters: ['text', 'lcov'],
   // Gate for every file changed in Phase 0. Repo-wide thresholds are added in Phase 13.
@@ -21,6 +22,17 @@ const config = {
     './src/app/dashboard/layout.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
     './src/lib/providers.ts': { lines: 90, statements: 90, functions: 90, branches: 90 },
     './src/app/dashboard/settings/providers/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    // Platform admin console (phase 11). The `*` segment matches the `[id]` route folder.
+    './src/lib/admin.ts': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/admin/layout.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/admin/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/admin/tenants/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/admin/tenants/*/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/admin/plans/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/admin/feature-flags/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/admin/system-logs/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/admin/audit/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/admin/backups/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
   },
 }
 

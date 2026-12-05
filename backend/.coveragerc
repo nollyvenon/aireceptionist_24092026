@@ -1,0 +1,6 @@
+# Coverage settings for `pytest --cov=app`.
+[run]
+# SQLAlchemy's async layer runs database calls inside greenlets. Without greenlet tracing,
+# coverage drops the lines that run after each `await db...`, so async services look
+# partly untested even when every route is exercised.
+concurrency = greenlet,thread

@@ -61,6 +61,12 @@ class Settings(BaseSettings):
     CRM_MODULE_ENABLED: bool = False
     # Messaging (SMS, email, WhatsApp, inbox, campaigns) ships behind this flag, off until enabled.
     MESSAGING_MODULE_ENABLED: bool = False
+    # Platform admins (role super_admin) must have two-factor authentication enabled before the platform console answers them.
+    PLATFORM_ADMIN_REQUIRE_MFA: bool = True
+    # Bearer token that backup jobs present when they report a run. Empty disables the report endpoint.
+    BACKUP_REPORT_TOKEN: str = ""
+    # The last successful backup of each kind must be newer than this, or the console reports backups as stale.
+    BACKUP_MAX_AGE_HOURS: int = 26
     # Most messages one contact may receive in 24 hours across all campaigns and replies.
     MESSAGE_FREQUENCY_CAP_PER_DAY: int = 3
     # Kill switch for AI-drafted campaign content. Off by default; drafts are never sent automatically.
@@ -129,6 +135,12 @@ class Settings(BaseSettings):
             )
         if any(origin.strip() == "*" for origin in self.CORS_ORIGINS):
             raise ValueError("CORS_ORIGINS must list explicit origins; a wildcard is not allowed")
+        if self.BACKUP_REPORT_TOKEN and len(self.BACKUP_REPORT_TOKEN) < MIN_SECRET_KEY_LENGTH:
+            raise ValueError(
+                f"BACKUP_REPORT_TOKEN must be at least {MIN_SECRET_KEY_LENGTH} characters when set"
+            )
+        if self.BACKUP_MAX_AGE_HOURS < 1:
+            raise ValueError("BACKUP_MAX_AGE_HOURS must be at least 1")
         try:
             Fernet(self.PROVIDER_ENCRYPTION_KEY.encode("ascii"))
         except (ValueError, TypeError) as exc:

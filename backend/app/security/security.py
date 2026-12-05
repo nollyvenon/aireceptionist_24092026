@@ -20,6 +20,7 @@ from starlette.requests import Request
 from app.config import settings
 from app.database import get_db
 from app.models.models import Tenant, User
+from app.services.system_logs import add_system_log
 
 ACCESS_TOKEN_TYPE = "access"
 REFRESH_TOKEN_TYPE = "refresh"
@@ -106,6 +107,32 @@ async def load_active_user(db: AsyncSession, user_id: str) -> Optional[User]:
     return result.scalar_one_or_none()
 
 
+async def record_suspended_refusal(db: AsyncSession, user_id: str, source: str) -> None:
+    """Log a refusal whose only cause is a suspended tenant. Refusals for other reasons are not logged here."""
+    try:
+        user_uuid = UUID(user_id)
+    except ValueError:
+        return
+    tenant_id = (
+        await db.execute(
+            select(Tenant.id)
+            .join(User, User.tenant_id == Tenant.id)
+            .where(User.id == user_uuid, Tenant.is_active.is_(False))
+        )
+    ).scalar_one_or_none()
+    if tenant_id is None:
+        return
+    add_system_log(
+        db,
+        level="warning",
+        component="tenant.access",
+        message="Request refused: tenant is suspended",
+        tenant_id=tenant_id,
+        details={"source": source, "user_id": user_id},
+    )
+    await db.commit()
+
+
 def session_claims(user: User) -> dict:
     """Claims that bind a token to the user's current session version."""
     return {"sub": str(user.id), "ver": user.token_version or 0}
@@ -132,6 +159,7 @@ async def get_current_user(
     payload = decode_token(auth_header.split(" ", 1)[1], ACCESS_TOKEN_TYPE)
     user = await load_active_user(db, payload["sub"])
     if user is None:
+        await record_suspended_refusal(db, payload["sub"], source="api")
         raise credentials_exception()
     require_current_session(payload, user)
     return user

@@ -1,6 +1,6 @@
 import uuid
 from sqlalchemy import (
-    Column, String, Integer, Float, Boolean, DateTime, Date, Numeric, Text, ForeignKey, Index, UniqueConstraint, func, text
+    Column, String, Integer, BigInteger, Float, Boolean, DateTime, Date, Numeric, Text, ForeignKey, Index, UniqueConstraint, func, text
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 from sqlalchemy.orm import relationship
@@ -124,6 +124,9 @@ class Tenant(Base):
     is_active = Column(Boolean, default=True, index=True)
     is_verified = Column(Boolean, default=False)
     verification_token = Column(String(255), nullable=True)
+    # Set by a platform administrator. While suspended, is_active is false and every tenant request is refused.
+    suspended_at = Column(DateTime, nullable=True)
+    suspension_reason = Column(String(500), nullable=True)
 
     # Billing
     stripe_customer_id = Column(String(255), nullable=True, index=True)
@@ -1089,3 +1092,104 @@ class MessageTemplate(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "name", name="uq_message_templates_tenant_name"),
     )
+
+
+# ==================== Platform Administration ====================
+
+class PlatformAuditLog(Base):
+    """One row per state-changing action taken from the platform admin console or the platform CLI.
+
+    Tenant audit_logs stay tenant-scoped. This table holds the platform side: who acted, on what, and what changed.
+    """
+    __tablename__ = "platform_audit_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    actor_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    action = Column(String(100), nullable=False, index=True)
+    target_type = Column(String(50), nullable=False)
+    target_id = Column(String(255), nullable=False)
+    # The tenant the action concerns, when there is one. Kept after the tenant is deleted as a null reference.
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True)
+    changes = Column(JSONB, nullable=False, default=dict)
+    ip_address = Column(String(50), nullable=True)
+    user_agent = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False, index=True)
+
+
+class SystemLog(Base):
+    """A persisted operational event: a refused request from a suspended tenant, a backup report, and similar."""
+    __tablename__ = "system_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    level = Column(String(10), nullable=False, index=True)
+    component = Column(String(50), nullable=False, index=True)
+    message = Column(Text, nullable=False)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True)
+    details = Column(JSONB, nullable=False, default=dict)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False, index=True)
+
+
+class Plan(Base):
+    """A plan in the catalogue. Tenants reference a plan by its code. Plans are deactivated, never deleted."""
+    __tablename__ = "plans"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code = Column(String(50), nullable=False, unique=True, index=True)
+    name = Column(String(100), nullable=False)
+    # Null means the plan is priced by contract and has no list price.
+    monthly_price_cents = Column(Integer, nullable=True)
+    currency = Column(String(3), nullable=False, default="USD")
+    calls_per_month = Column(Integer, nullable=False)
+    sms_per_month = Column(Integer, nullable=False)
+    max_seats = Column(Integer, nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True, server_default="true", index=True)
+    sort_order = Column(Integer, nullable=False, default=0, server_default="0")
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class FeatureFlag(Base):
+    """A platform feature flag. is_enabled is the global value; overrides change it for one tenant."""
+    __tablename__ = "feature_flags"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    key = Column(String(64), nullable=False, unique=True, index=True)
+    description = Column(String(500), nullable=False, default="", server_default="")
+    is_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    overrides = relationship("FeatureFlagOverride", back_populates="flag", cascade="all, delete-orphan")
+
+
+class FeatureFlagOverride(Base):
+    """A per-tenant value for one feature flag. Removing the row returns the tenant to the global value."""
+    __tablename__ = "feature_flag_overrides"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    flag_id = Column(UUID(as_uuid=True), ForeignKey("feature_flags.id", ondelete="CASCADE"), nullable=False, index=True)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    is_enabled = Column(Boolean, nullable=False)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    flag = relationship("FeatureFlag", back_populates="overrides")
+
+    __table_args__ = (
+        UniqueConstraint("flag_id", "tenant_id", name="uq_feature_flag_override"),
+    )
+
+
+class BackupRun(Base):
+    """One backup job's result, reported by the job itself. The app does not run backups."""
+    __tablename__ = "backup_runs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    kind = Column(String(20), nullable=False, index=True)
+    status = Column(String(20), nullable=False, index=True)
+    started_at = Column(DateTime, nullable=False, index=True)
+    finished_at = Column(DateTime, nullable=False)
+    size_bytes = Column(BigInteger, nullable=True)
+    location = Column(String(500), nullable=True)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False, index=True)
