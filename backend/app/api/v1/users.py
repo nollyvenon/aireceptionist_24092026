@@ -21,6 +21,8 @@ from app.security.permissions import INVITABLE_ROLES, MEMBER_MANAGE_ROLES
 from app.security.security import get_current_tenant_id, get_current_user, require_role
 from app.services import account_email
 from app.services import one_time_tokens as tokens
+from app.services.billing.enforcement import PlanLimitExceeded, assert_seat_available
+from app.services.clock import utc_now
 
 router = APIRouter(prefix="/users", tags=["Team"])
 
@@ -89,6 +91,10 @@ async def invite_member(
     _check_grant(actor, data.role)
     if await db.scalar(select(User.id).where(User.email == data.email)) is not None:
         raise HTTPException(status_code=409, detail="This email already has an account")
+    try:
+        await assert_seat_available(db, tenant_id, utc_now())
+    except PlanLimitExceeded as exc:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=exc.message) from exc
     tenant = await db.get(Tenant, tenant_id)
     raw, invitation_id = await tokens.issue_token(
         db,

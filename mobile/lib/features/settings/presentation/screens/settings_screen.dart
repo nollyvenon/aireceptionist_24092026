@@ -24,6 +24,11 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Security'),
             onTap: () {},
           ),
+          ListTile(
+            leading: const Icon(Icons.credit_card),
+            title: const Text('Billing'),
+            onTap: () => context.push('/billing'),
+          ),
           const SizedBox(height: 20),
           _buildSection(context, 'Preferences'),
           ListTile(

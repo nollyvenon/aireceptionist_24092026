@@ -20,6 +20,8 @@ from app.services.call_lifecycle import (
     start_outbound_call,
     transfer_live_call,
 )
+from app.services.billing.enforcement import PlanLimitExceeded, assert_call_capacity, assert_feature
+from app.services.billing.plans import FEATURE_OUTBOUND_CALLS
 from app.services.clock import utc_now
 from app.services.phone import normalize_e164
 from app.services.provider_errors import ProviderNotConfiguredError
@@ -165,6 +167,11 @@ async def start_outbound(
     ).scalar_one_or_none()
     if number is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Phone number not found")
+    try:
+        await assert_feature(db, tenant_id, FEATURE_OUTBOUND_CALLS)
+        await assert_call_capacity(db, tenant_id, utc_now())
+    except PlanLimitExceeded as exc:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=exc.message) from exc
     try:
         call = await start_outbound_call(
             db,

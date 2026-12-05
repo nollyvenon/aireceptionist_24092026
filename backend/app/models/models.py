@@ -622,6 +622,13 @@ class Subscription(Base):
     amount_monthly = Column(Float)
     currency = Column(String(3), default="USD")
 
+    # Stripe mirror. stripe_event_at is the Stripe event time of the newest state applied,
+    # so an older webhook delivered late cannot overwrite newer state.
+    stripe_subscription_item_id = Column(String(255), nullable=True)
+    stripe_price_id = Column(String(255), nullable=True)
+    cancel_at_period_end = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    stripe_event_at = Column(DateTime, nullable=True)
+
     # Trial
     trial_start = Column(DateTime, nullable=True)
     trial_end = Column(DateTime, nullable=True)
@@ -630,6 +637,49 @@ class Subscription(Base):
     created_at = Column(DateTime, server_default=func.now(), index=True)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
     cancelled_at = Column(DateTime, nullable=True)
+
+
+class Invoice(Base):
+    """An invoice issued to a workspace by Stripe, mirrored from invoice.* webhook events.
+
+    Amounts are integer minor units (cents). The hosted and PDF links are Stripe's own URLs.
+    """
+    __tablename__ = "invoices"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    subscription_id = Column(UUID(as_uuid=True), ForeignKey("subscriptions.id", ondelete="SET NULL"), nullable=True, index=True)
+    stripe_invoice_id = Column(String(255), nullable=False)
+    number = Column(String(100), nullable=True)
+    status = Column(String(30), nullable=False)
+    currency = Column(String(3), nullable=False)
+    amount_due_cents = Column(Integer, nullable=False, default=0)
+    amount_paid_cents = Column(Integer, nullable=False, default=0)
+    period_start = Column(DateTime, nullable=True)
+    period_end = Column(DateTime, nullable=True)
+    issued_at = Column(DateTime, nullable=True)
+    hosted_invoice_url = Column(String(500), nullable=True)
+    invoice_pdf_url = Column(String(500), nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (UniqueConstraint("stripe_invoice_id", name="uq_invoices_stripe_invoice_id"),)
+
+
+class BillingWebhookEvent(Base):
+    """One row per Stripe event id. The unique key makes a redelivered event a no-op."""
+    __tablename__ = "billing_webhook_events"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    stripe_event_id = Column(String(255), nullable=False)
+    event_type = Column(String(100), nullable=False)
+    livemode = Column(Boolean, nullable=False, default=False)
+    outcome = Column(String(60), nullable=False)
+    received_at = Column(DateTime, server_default=func.now(), nullable=False, index=True)
+
+    __table_args__ = (
+        UniqueConstraint("stripe_event_id", name="uq_billing_webhook_events_stripe_event_id"),
+    )
 
 
 class APIKey(Base):

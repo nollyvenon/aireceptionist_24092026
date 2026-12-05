@@ -32,6 +32,7 @@ const MENU_ITEMS: MenuItem[] = [
   { href: '/dashboard/campaigns', label: 'Campaigns', icon: '📣', feature: 'messaging' },
   { href: '/dashboard/settings', label: 'Settings', icon: '⚙️' },
   { href: '/dashboard/team', label: 'Team', icon: '👥' },
+  { href: '/dashboard/billing', label: 'Billing', icon: '💳' },
   { href: '/dashboard/settings/security', label: 'Security', icon: '🔐' },
   { href: '/dashboard/settings/providers', label: 'Providers', icon: '🔌' },
 ]

@@ -88,7 +88,7 @@ def test_receptionist_cannot_upgrade_plan(client: TestClient, seed: Seed) -> Non
     assert response.status_code == 403
 
 
-def test_owner_can_upgrade_plan(client: TestClient, seed: Seed) -> None:
+def test_owner_passes_the_role_check_for_plan_changes(client: TestClient, seed: Seed) -> None:
     owner = seed.owner("acme")
 
     response = client.post(
@@ -97,8 +97,8 @@ def test_owner_can_upgrade_plan(client: TestClient, seed: Seed) -> None:
         headers=Seed.headers(owner["access_token"]),
     )
 
-    assert response.status_code == 200
-    assert response.json()["new_plan"] == "business"
+    # The owner is authorised; without a Stripe subscription the change is refused until checkout is done.
+    assert response.status_code == 409
 
 
 def test_manager_cannot_upgrade_plan(client: TestClient, seed: Seed) -> None:

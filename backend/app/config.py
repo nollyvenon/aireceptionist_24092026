@@ -95,8 +95,16 @@ class Settings(BaseSettings):
     TWILIO_AUTH_TOKEN: str = ""
     TWILIO_PHONE_NUMBER: str = ""
 
+    # Platform billing account: VoiceDesk charges its workspaces through this Stripe account.
+    # Test mode uses sk_test_ and pk_test_ keys. The placeholders below disable billing until real values are set.
     STRIPE_SECRET_KEY: str = "sk_test_"
     STRIPE_PUBLISHABLE_KEY: str = "pk_test_"
+    # Signing secret of the webhook endpoint (whsec_...). Without it the webhook answers 503.
+    STRIPE_WEBHOOK_SECRET: str = ""
+    # Price ids (price_...) for each paid plan. Starter is free and has no price.
+    STRIPE_PRICE_PROFESSIONAL: str = ""
+    STRIPE_PRICE_BUSINESS: str = ""
+    STRIPE_PRICE_ENTERPRISE: str = ""
 
     # Email
     SMTP_SERVER: str = "smtp.gmail.com"

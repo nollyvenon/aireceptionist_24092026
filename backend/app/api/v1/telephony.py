@@ -25,6 +25,7 @@ from app.services.call_lifecycle import (
     public_url,
     receptionist_settings,
 )
+from app.services.billing.enforcement import PlanLimitExceeded, assert_call_capacity
 from app.services.clock import utc_now
 from app.services.provider_errors import ProviderNotConfiguredError
 from app.services.receptionist_flow import (
@@ -106,6 +107,14 @@ async def voice_webhook(
     except ProviderNotConfiguredError:
         return _unavailable()
     params = await _verified_params(request, token)
+    now = utc_now()
+    try:
+        await assert_call_capacity(db, tenant.id, now)
+    except PlanLimitExceeded:
+        # The workspace's plan has no calls or minutes left this period. The caller hears the same message as
+        # an inactive number, and no call record is written.
+        logger.info("Refused an inbound call over the plan limit for workspace %s", tenant.id)
+        return _twiml(not_in_service())
     result = await start_inbound_call(
         db,
         tenant=tenant,
@@ -113,7 +122,7 @@ async def voice_webhook(
         call_sid=call_sid,
         from_raw=str(params.get("From", "")),
         to_raw=to_raw,
-        now=utc_now(),
+        now=now,
     )
     return _twiml(result.twiml)
 
