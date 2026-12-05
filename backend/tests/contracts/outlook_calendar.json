@@ -1,0 +1,126 @@
+{
+  "source": "Authored from Microsoft identity platform (OAuth 2.0 v2.0) and Microsoft Graph v1.0 event documentation. Not recorded from a live sandbox: no Microsoft 365 sandbox credentials were available.",
+  "scenario": "Connect, book, reschedule, cancel, refresh a rotated refresh token and book again. Disconnect removes local tokens only, because Microsoft identity has no revocation endpoint.",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        "form": {
+          "client_id": "test-microsoft-client",
+          "client_secret": "test-microsoft-secret",
+          "grant_type": "authorization_code",
+          "code": "recorded-code",
+          "redirect_uri": "https://voice.voicedesk.test/api/v1/integrations/oauth/callback"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "token_type": "Bearer",
+          "scope": "Calendars.ReadWrite User.Read profile openid email",
+          "expires_in": 3599,
+          "access_token": "eyJ.outlook.recorded-access",
+          "refresh_token": "M.recorded-refresh"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/me",
+        "query": { "$select": "mail,userPrincipalName" },
+        "headers": { "Authorization": "Bearer eyJ.outlook.recorded-access" }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users/$entity",
+          "mail": "calendar.owner@example.test",
+          "userPrincipalName": "calendar.owner@example.test"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://graph.microsoft.com/v1.0/me/events",
+        "headers": { "Authorization": "Bearer eyJ.outlook.recorded-access" },
+        "json": {
+          "subject": "Initial consultation",
+          "body": { "contentType": "text", "content": "" },
+          "start": { "dateTime": "2027-01-12T14:00:00", "timeZone": "UTC" },
+          "end": { "dateTime": "2027-01-12T15:00:00", "timeZone": "UTC" }
+        }
+      },
+      "response": {
+        "status": 201,
+        "json": { "@odata.etag": "W/\"recorded\"", "id": "AAMkAGI-recorded-1", "subject": "Initial consultation" }
+      }
+    },
+    {
+      "request": {
+        "method": "PATCH",
+        "url": "https://graph.microsoft.com/v1.0/me/events/AAMkAGI-recorded-1",
+        "headers": { "Authorization": "Bearer eyJ.outlook.recorded-access" },
+        "json": {
+          "subject": "Initial consultation",
+          "body": { "contentType": "text", "content": "" },
+          "start": { "dateTime": "2027-01-12T16:00:00", "timeZone": "UTC" },
+          "end": { "dateTime": "2027-01-12T17:00:00", "timeZone": "UTC" }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": { "id": "AAMkAGI-recorded-1", "subject": "Initial consultation" }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://graph.microsoft.com/v1.0/me/events/AAMkAGI-recorded-1",
+        "headers": { "Authorization": "Bearer eyJ.outlook.recorded-access" }
+      },
+      "response": { "status": 204, "text": "" }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        "form": {
+          "client_id": "test-microsoft-client",
+          "client_secret": "test-microsoft-secret",
+          "grant_type": "refresh_token",
+          "refresh_token": "M.recorded-refresh"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "token_type": "Bearer",
+          "scope": "Calendars.ReadWrite User.Read profile openid email",
+          "expires_in": 3599,
+          "access_token": "eyJ.outlook.refreshed",
+          "refresh_token": "M.rotated-refresh"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://graph.microsoft.com/v1.0/me/events",
+        "headers": { "Authorization": "Bearer eyJ.outlook.refreshed" },
+        "json": {
+          "subject": "Follow-up call",
+          "body": { "contentType": "text", "content": "" },
+          "start": { "dateTime": "2027-01-13T14:00:00", "timeZone": "UTC" },
+          "end": { "dateTime": "2027-01-13T15:00:00", "timeZone": "UTC" }
+        }
+      },
+      "response": {
+        "status": 201,
+        "json": { "id": "AAMkAGI-recorded-2", "subject": "Follow-up call" }
+      }
+    }
+  ]
+}

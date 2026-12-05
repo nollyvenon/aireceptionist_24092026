@@ -26,6 +26,7 @@ from app.api.v1.campaigns import router as campaigns_router
 from app.api.v1.messaging_webhooks import router as messaging_webhooks_router
 from app.api.v1.messaging_email import router as messaging_email_router
 from app.api.v1.message_templates import router as message_templates_router
+from app.api.v1.integrations import router as integrations_router
 
 router = APIRouter(prefix="/api/v1")
 
@@ -57,3 +58,4 @@ router.include_router(campaigns_router)
 router.include_router(messaging_webhooks_router)
 router.include_router(messaging_email_router)
 router.include_router(message_templates_router)
+router.include_router(integrations_router)

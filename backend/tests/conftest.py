@@ -39,6 +39,18 @@ os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
 os.environ.setdefault("CRM_MODULE_ENABLED", "true")
 # Messaging is enabled for the suite; the feature-gate tests switch it off.
 os.environ.setdefault("MESSAGING_MODULE_ENABLED", "true")
+# Integrations are enabled for the suite; the feature-gate tests switch them off.
+os.environ.setdefault("INTEGRATIONS_MODULE_ENABLED", "true")
+# Every provider OAuth app is a fixed test app, so the recorded contracts match the token requests exactly.
+# These are forced rather than defaulted, so a developer's real provider credentials never reach the suite.
+os.environ["GOOGLE_OAUTH_CLIENT_ID"] = "test-google-client"
+os.environ["GOOGLE_OAUTH_CLIENT_SECRET"] = "test-google-secret"
+os.environ["MICROSOFT_OAUTH_CLIENT_ID"] = "test-microsoft-client"
+os.environ["MICROSOFT_OAUTH_CLIENT_SECRET"] = "test-microsoft-secret"
+os.environ["SALESFORCE_OAUTH_CLIENT_ID"] = "test-salesforce-client"
+os.environ["SALESFORCE_OAUTH_CLIENT_SECRET"] = "test-salesforce-secret"
+os.environ["HUBSPOT_OAUTH_CLIENT_ID"] = "test-hubspot-client"
+os.environ["HUBSPOT_OAUTH_CLIENT_SECRET"] = "test-hubspot-secret"
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402

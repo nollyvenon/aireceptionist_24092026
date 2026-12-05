@@ -9,6 +9,12 @@ from app.schemas.schemas import AppointmentResponse, AppointmentListResponse, Ap
 from app.security.permissions import DELETE_ROLES, WRITE_ROLES
 from app.security.references import ensure_reference
 from app.security.security import get_current_user, get_current_tenant_id, require_role
+from app.services.integrations.catalog import EVENT_APPOINTMENT_CREATED
+from app.services.integrations.hooks import (
+    record_appointment_change,
+    record_appointment_removed,
+    record_appointment_updated,
+)
 
 router = APIRouter(prefix="/appointments", tags=["Appointments"])
 
@@ -61,6 +67,9 @@ async def create_appointment(
         **data.model_dump()
     )
     db.add(appointment)
+    await record_appointment_change(
+        db, tenant_id=tenant_id, appointment=appointment, event_type=EVENT_APPOINTMENT_CREATED
+    )
     await db.commit()
     await db.refresh(appointment)
 
@@ -118,6 +127,7 @@ async def update_appointment(
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(appointment, field, value)
 
+    await record_appointment_updated(db, tenant_id=tenant_id, appointment=appointment)
     await db.commit()
     await db.refresh(appointment)
 
@@ -146,6 +156,7 @@ async def delete_appointment(
             detail="Appointment not found"
         )
 
+    await record_appointment_removed(db, tenant_id=tenant_id, appointment=appointment)
     await db.delete(appointment)
     await db.commit()
 

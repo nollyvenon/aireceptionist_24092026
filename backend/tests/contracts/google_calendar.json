@@ -1,0 +1,131 @@
+{
+  "source": "Authored from Google's published OAuth 2.0 and Calendar v3 API documentation. Not recorded from a live sandbox: no Google sandbox credentials were available.",
+  "scenario": "Connect, book, reschedule, cancel, refresh an expired access token and book again, then disconnect with revocation.",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/token",
+        "form": {
+          "client_id": "test-google-client",
+          "client_secret": "test-google-secret",
+          "grant_type": "authorization_code",
+          "code": "recorded-code",
+          "redirect_uri": "https://voice.voicedesk.test/api/v1/integrations/oauth/callback"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "access_token": "ya29.recorded-access",
+          "expires_in": 3599,
+          "refresh_token": "1//recorded-refresh",
+          "scope": "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email",
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://openidconnect.googleapis.com/v1/userinfo",
+        "headers": { "Authorization": "Bearer ya29.recorded-access" }
+      },
+      "response": {
+        "status": 200,
+        "json": { "sub": "1092837465", "email": "calendar.owner@example.test", "email_verified": true }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+        "headers": { "Authorization": "Bearer ya29.recorded-access" },
+        "json": {
+          "summary": "Initial consultation",
+          "description": "",
+          "start": { "dateTime": "2027-01-12T14:00:00Z" },
+          "end": { "dateTime": "2027-01-12T15:00:00Z" },
+          "extendedProperties": { "private": { "voicedeskAppointmentId": { "$regex": "[0-9a-f-]{36}" } } }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": { "kind": "calendar#event", "id": "evt_recorded_1", "status": "confirmed" }
+      }
+    },
+    {
+      "request": {
+        "method": "PATCH",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events/evt_recorded_1",
+        "headers": { "Authorization": "Bearer ya29.recorded-access" },
+        "json": {
+          "summary": "Initial consultation",
+          "description": "",
+          "start": { "dateTime": "2027-01-12T16:00:00Z" },
+          "end": { "dateTime": "2027-01-12T17:00:00Z" },
+          "extendedProperties": { "private": { "voicedeskAppointmentId": { "$regex": "[0-9a-f-]{36}" } } }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": { "kind": "calendar#event", "id": "evt_recorded_1", "status": "confirmed" }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events/evt_recorded_1",
+        "headers": { "Authorization": "Bearer ya29.recorded-access" }
+      },
+      "response": { "status": 204, "text": "" }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/token",
+        "form": {
+          "client_id": "test-google-client",
+          "client_secret": "test-google-secret",
+          "grant_type": "refresh_token",
+          "refresh_token": "1//recorded-refresh"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "access_token": "ya29.refreshed",
+          "expires_in": 3599,
+          "scope": "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email",
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+        "headers": { "Authorization": "Bearer ya29.refreshed" },
+        "json": {
+          "summary": "Follow-up call",
+          "description": "",
+          "start": { "dateTime": "2027-01-13T14:00:00Z" },
+          "end": { "dateTime": "2027-01-13T15:00:00Z" },
+          "extendedProperties": { "private": { "voicedeskAppointmentId": { "$regex": "[0-9a-f-]{36}" } } }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": { "kind": "calendar#event", "id": "evt_recorded_2", "status": "confirmed" }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/revoke",
+        "form": { "token": "1//recorded-refresh" }
+      },
+      "response": { "status": 200, "json": {} }
+    }
+  ]
+}

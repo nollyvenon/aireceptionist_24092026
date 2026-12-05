@@ -1,0 +1,22 @@
+{
+  "source": "Authored from Slack's documented incoming webhook behaviour (POST a JSON body with a text field; a successful post returns HTTP 200 with the body ok). Not recorded from a live workspace: no Slack workspace or webhook was available.",
+  "scenario": "Connect a channel webhook, choose the appointment.created event, send a test message, then deliver a subscribed appointment event. Unsubscribed events are not sent.",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/T000RECORDED/B000RECORDED/recordedtoken",
+        "json": { "text": "VoiceDesk AI test message: this channel is connected." }
+      },
+      "response": { "status": 200, "text": "ok" }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/T000RECORDED/B000RECORDED/recordedtoken",
+        "json": { "text": "Appointment booked: Initial consultation for Ada Lovelace at 2027-01-12T09:00:00" }
+      },
+      "response": { "status": 200, "text": "ok" }
+    }
+  ]
+}

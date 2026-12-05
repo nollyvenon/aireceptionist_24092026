@@ -1,0 +1,176 @@
+{
+  "source": "Authored from HubSpot's documented OAuth 2.0 token endpoint, account details, CRM v3 contact search, create and update endpoints, and refresh-token deletion. Not recorded from a live portal: no HubSpot developer test account credentials were available.",
+  "scenario": "Connect, pull one remote contact, push a local contact as a create, sync again and update the same record without a duplicate, then delete the refresh token.",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/oauth/v1/token",
+        "form": {
+          "client_id": "test-hubspot-client",
+          "client_secret": "test-hubspot-secret",
+          "grant_type": "authorization_code",
+          "code": "recorded-code",
+          "redirect_uri": "https://voice.voicedesk.test/api/v1/integrations/oauth/callback"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "token_type": "bearer",
+          "refresh_token": "recorded-hubspot-refresh",
+          "access_token": "CJ.recorded-access",
+          "expires_in": 1800
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.hubapi.com/account-info/v3/details",
+        "headers": { "Authorization": "Bearer CJ.recorded-access" }
+      },
+      "response": {
+        "status": 200,
+        "json": { "portalId": 4417, "timeZone": "Europe/London", "currencyCode": "GBP" }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+        "headers": { "Authorization": "Bearer CJ.recorded-access" },
+        "json": {
+          "filterGroups": [
+            {
+              "filters": [
+                { "propertyName": "lastmodifieddate", "operator": "GTE", "value": "946684800000" }
+              ]
+            }
+          ],
+          "sorts": [{ "propertyName": "lastmodifieddate", "direction": "ASCENDING" }],
+          "properties": ["email", "firstname", "lastname", "phone", "jobtitle", "lastmodifieddate"],
+          "limit": 100
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 1,
+          "results": [
+            {
+              "id": "501",
+              "properties": {
+                "email": "ada@example.test",
+                "firstname": "Ada",
+                "lastname": "Lovelace",
+                "phone": null,
+                "jobtitle": "Analyst",
+                "lastmodifieddate": "2026-11-01T10:00:00.000Z"
+              },
+              "createdAt": "2026-10-01T09:00:00.000Z",
+              "updatedAt": "2026-11-01T10:00:00.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+        "headers": { "Authorization": "Bearer CJ.recorded-access" },
+        "json": {
+          "filterGroups": [
+            {
+              "filters": [{ "propertyName": "email", "operator": "EQ", "value": "grace@example.test" }]
+            }
+          ],
+          "properties": ["email", "firstname", "lastname", "phone", "jobtitle", "lastmodifieddate"],
+          "limit": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": { "total": 0, "results": [] }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts",
+        "headers": { "Authorization": "Bearer CJ.recorded-access" },
+        "json": {
+          "properties": {
+            "email": "grace@example.test",
+            "firstname": "Grace",
+            "lastname": "Hopper"
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "json": {
+          "id": "502",
+          "properties": { "email": "grace@example.test", "firstname": "Grace", "lastname": "Hopper" },
+          "createdAt": "2026-12-04T09:00:00.000Z",
+          "updatedAt": "2026-12-04T09:00:00.000Z",
+          "archived": false
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+        "headers": { "Authorization": "Bearer CJ.recorded-access" },
+        "json": {
+          "filterGroups": [
+            {
+              "filters": [{ "propertyName": "lastmodifieddate", "operator": "GTE", "value": { "$regex": "[0-9]+" } }]
+            }
+          ],
+          "sorts": [{ "propertyName": "lastmodifieddate", "direction": "ASCENDING" }],
+          "properties": ["email", "firstname", "lastname", "phone", "jobtitle", "lastmodifieddate"],
+          "limit": 100
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": { "total": 0, "results": [] }
+      }
+    },
+    {
+      "request": {
+        "method": "PATCH",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/502",
+        "headers": { "Authorization": "Bearer CJ.recorded-access" },
+        "json": {
+          "properties": {
+            "email": "grace@example.test",
+            "firstname": "Grace",
+            "lastname": "Hopper",
+            "phone": "+15550199"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "502",
+          "properties": { "email": "grace@example.test", "phone": "+15550199" },
+          "updatedAt": "2026-12-04T09:05:00.000Z",
+          "archived": false
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.hubapi.com/oauth/v1/refresh-tokens/recorded-hubspot-refresh"
+      },
+      "response": { "status": 204, "text": "" }
+    }
+  ]
+}

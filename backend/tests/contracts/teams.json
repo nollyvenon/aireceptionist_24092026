@@ -1,0 +1,54 @@
+{
+  "source": "Authored from Microsoft's documented Power Automate Workflows webhook contract (POST an Adaptive Card message; an accepted message returns HTTP 202). Not recorded from a live Teams tenant: no Teams channel or Workflows trigger was available.",
+  "scenario": "Connect a Workflows webhook, send a test card, then deliver a subscribed appointment.created card.",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://prod-00.westus.logic.azure.com/workflows/recorded/triggers/manual/paths/invoke",
+        "json": {
+          "type": "message",
+          "attachments": [
+            {
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "contentUrl": null,
+              "content": {
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "type": "AdaptiveCard",
+                "version": "1.4",
+                "body": [
+                  { "type": "TextBlock", "text": "VoiceDesk AI test message: this channel is connected.", "wrap": true, "weight": "Bolder" }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "response": { "status": 202, "text": "" }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://prod-00.westus.logic.azure.com/workflows/recorded/triggers/manual/paths/invoke",
+        "json": {
+          "type": "message",
+          "attachments": [
+            {
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "contentUrl": null,
+              "content": {
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "type": "AdaptiveCard",
+                "version": "1.4",
+                "body": [
+                  { "type": "TextBlock", "text": "Appointment booked: Initial consultation for Ada Lovelace at 2027-01-12T09:00:00", "wrap": true, "weight": "Bolder" }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "response": { "status": 202, "text": "" }
+    }
+  ]
+}
