@@ -9,6 +9,7 @@ class _FakeApiClient implements ApiClient {
   _FakeApiClient({this.storedToken, this.response, this.failure});
 
   String? storedToken;
+  String? storedRefreshToken;
   final Map<String, dynamic>? response;
   final Object? failure;
   final List<String> paths = [];
@@ -42,8 +43,14 @@ class _FakeApiClient implements ApiClient {
   Future<String?> getToken() async => storedToken;
 
   @override
+  Future<void> setRefreshToken(String token) async {
+    storedRefreshToken = token;
+  }
+
+  @override
   Future<void> clearToken() async {
     storedToken = null;
+    storedRefreshToken = null;
   }
 
   @override

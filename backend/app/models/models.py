@@ -1089,3 +1089,26 @@ class MessageTemplate(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "name", name="uq_message_templates_tenant_name"),
     )
+
+
+class Device(Base):
+    """A phone or tablet registered for push notifications.
+
+    The push token is stored sealed with the provider key, so a database dump does not expose it. Lookups use a
+    SHA-256 hash of the token, which lets the same token always map to one row.
+    """
+    __tablename__ = "devices"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    platform = Column(String(20), nullable=False)
+    token_hash = Column(String(64), nullable=False)
+    sealed_token = Column(Text, nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+    last_seen_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_devices_token_hash"),
+    )

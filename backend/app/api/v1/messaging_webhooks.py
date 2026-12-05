@@ -9,15 +9,17 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import PlainTextResponse, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models.models import MessageChannelEnum, Tenant
+from app.models.models import Message, MessageChannelEnum, Tenant
 from app.security.feature_gate import require_messaging_module
 from app.services.call_lifecycle import PublicUrlNotConfiguredError, public_url
 from app.services.clock import utc_now
 from app.services.messaging import apply_status_callback, record_inbound_sms
 from app.services.provider_errors import ProviderNotConfiguredError
+from app.services.push import notify_new_message
 from app.services.receptionist_flow import resolve_inbound_number
 from app.services.twilio_service import validate_webhook_signature
 from app.services.workspace_clients import twilio_credentials
@@ -72,10 +74,15 @@ async def inbound_message(request: Request, db: AsyncSession = Depends(get_db)):
     params = await _verified_form(request, token)
     # Twilio addresses WhatsApp messages with a whatsapp: prefix on both the sender and our number.
     channel = MessageChannelEnum.WHATSAPP if to_raw.startswith(WHATSAPP_PREFIX) else MessageChannelEnum.SMS
+    tenant_id = tenant.id
+    # A redelivered webhook stores nothing new, so it must not push the workspace a second time.
+    already_recorded = (
+        await db.execute(select(Message.id).where(Message.provider_message_id == message_sid))
+    ).first() is not None
     try:
-        await record_inbound_sms(
+        message = await record_inbound_sms(
             db,
-            tenant_id=tenant.id,
+            tenant_id=tenant_id,
             raw_from=str(params.get("From", "")).removeprefix(WHATSAPP_PREFIX),
             body=str(params.get("Body", "")),
             provider_message_id=message_sid,
@@ -84,7 +91,10 @@ async def inbound_message(request: Request, db: AsyncSession = Depends(get_db)):
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    conversation_id = message.conversation_id
     await db.commit()
+    if not already_recorded:
+        await notify_new_message(db, tenant_id=tenant_id, conversation_id=conversation_id)
     return Response(content=EMPTY_TWIML, media_type="application/xml")
 
 

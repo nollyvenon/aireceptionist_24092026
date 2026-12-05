@@ -47,12 +47,14 @@ void main() {
             initial: () => 'initial',
             loading: () => 'loading',
             authenticated: (token) => 'authenticated:$token',
+            mfaRequired: () => 'mfa',
             error: (message) => 'error:$message',
           );
 
       expect(describe(const AuthState.initial()), 'initial');
       expect(describe(const AuthState.loading()), 'loading');
       expect(describe(const AuthState.authenticated('abc')), 'authenticated:abc');
+      expect(describe(const AuthState.mfaRequired()), 'mfa');
       expect(describe(const AuthState.error('boom')), 'error:boom');
     });
   });
