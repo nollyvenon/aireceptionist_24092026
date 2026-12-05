@@ -16,3 +16,8 @@ def require_crm_module() -> None:
 def require_messaging_module() -> None:
     if not settings.MESSAGING_MODULE_ENABLED:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+
+def require_automations_module() -> None:
+    if not settings.AUTOMATIONS_MODULE_ENABLED:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")

@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from app.database import AsyncSessionLocal
 from app.services import call_lifecycle  # noqa: F401 - importing registers the job kinds this worker runs
 from app.services import campaigns  # noqa: F401 - registers the campaign send job
+from app.services.automations import scheduler as automation_scheduler  # noqa: F401 - registers the automation job kinds
 from app.services.call_lifecycle import enqueue_daily_retention
 from app.services.clock import utc_now
 from app.services.jobs import run_due_jobs
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 POLL_SECONDS = 5.0
 BATCH_SIZE = 10
 RETENTION_CHECK_EVERY = timedelta(hours=1)
+SCHEDULE_CHECK_EVERY = automation_scheduler.SCHEDULE_CHECK_EVERY
 WORKER_ID_MAX_LENGTH = 100
 
 
@@ -33,6 +35,7 @@ async def run_forever(stop: asyncio.Event, *, poll_seconds: float = POLL_SECONDS
     """Process due jobs until stop is set. Idle polling waits, so an empty queue costs one query per interval."""
     wid = worker_id()
     last_retention_check: datetime | None = None
+    last_schedule_check: datetime | None = None
     logger.info("Worker %s started", wid)
     while not stop.is_set():
         now = utc_now()
@@ -41,6 +44,12 @@ async def run_forever(stop: asyncio.Event, *, poll_seconds: float = POLL_SECONDS
                 queued = await enqueue_daily_retention(db, now)
             logger.info("Queued retention checks for %d workspace(s)", queued)
             last_retention_check = now
+        if last_schedule_check is None or now - last_schedule_check >= SCHEDULE_CHECK_EVERY:
+            async with AsyncSessionLocal() as db:
+                fired = await automation_scheduler.fire_due_schedules(db, now)
+            if fired:
+                logger.info("Claimed %d scheduled automation slot(s)", fired)
+            last_schedule_check = now
         async with AsyncSessionLocal() as db:
             outcomes = await run_due_jobs(db, worker_id=wid, limit=BATCH_SIZE, now=now)
         if outcomes:

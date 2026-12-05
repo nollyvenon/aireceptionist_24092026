@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     CRM_MODULE_ENABLED: bool = False
     # Messaging (SMS, email, WhatsApp, inbox, campaigns) ships behind this flag, off until enabled.
     MESSAGING_MODULE_ENABLED: bool = False
+    # Workflow automation (rules that run on events and schedules). Off until enabled. When off, no rule fires.
+    AUTOMATIONS_MODULE_ENABLED: bool = False
     # Most messages one contact may receive in 24 hours across all campaigns and replies.
     MESSAGE_FREQUENCY_CAP_PER_DAY: int = 3
     # Kill switch for AI-drafted campaign content. Off by default; drafts are never sent automatically.

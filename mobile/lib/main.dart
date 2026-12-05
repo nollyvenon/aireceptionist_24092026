@@ -31,7 +31,8 @@ class MyApp extends ConsumerWidget {
         } else {
           if (state.matchedLocation.startsWith('/dashboard') ||
               state.matchedLocation.startsWith('/calls') ||
-              state.matchedLocation.startsWith('/contacts')) {
+              state.matchedLocation.startsWith('/contacts') ||
+              state.matchedLocation.startsWith('/automations')) {
             return '/login';
           }
         }

@@ -39,6 +39,8 @@ os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
 os.environ.setdefault("CRM_MODULE_ENABLED", "true")
 # Messaging is enabled for the suite; the feature-gate tests switch it off.
 os.environ.setdefault("MESSAGING_MODULE_ENABLED", "true")
+# Workflow automation is enabled for the suite; the feature-gate tests switch it off.
+os.environ.setdefault("AUTOMATIONS_MODULE_ENABLED", "true")
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402

@@ -14,6 +14,9 @@ from app.security.permissions import DELETE_ROLES, WRITE_ROLES
 from app.security.references import ensure_reference
 from app.security.security import get_current_tenant_id, get_current_user, require_role
 from app.services.activity_log import stage_activity
+from app.services.automations.catalog import LEAD_CREATED
+from app.services.automations.engine import emit_event, lead_snapshot
+from app.services.clock import utc_now
 from app.services.lead_scoring import score_lead
 
 router = APIRouter(prefix="/leads", tags=["Leads"], dependencies=[Depends(require_crm_module)])
@@ -114,6 +117,18 @@ async def create_lead(
     lead = Lead(tenant_id=tenant_id, **values)
     _apply_score(lead)
     db.add(lead)
+    await db.flush()
+    # The event is staged with the lead, so a rule fires only when the lead is saved.
+    await emit_event(
+        db,
+        tenant_id=tenant_id,
+        trigger=LEAD_CREATED,
+        subject_id=lead.id,
+        snapshot={"lead": lead_snapshot(lead)},
+        contact_id=lead.contact_id,
+        owner_id=lead.owner_id,
+        moment=utc_now(),
+    )
     await db.commit()
     await db.refresh(lead)
     return _to_response(lead)

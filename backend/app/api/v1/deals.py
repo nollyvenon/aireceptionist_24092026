@@ -23,6 +23,8 @@ from app.security.permissions import DELETE_ROLES, WRITE_ROLES
 from app.security.references import ensure_reference
 from app.security.security import get_current_tenant_id, get_current_user, require_role
 from app.services.activity_log import stage_activity
+from app.services.automations.catalog import DEAL_STAGE_CHANGED
+from app.services.automations.engine import deal_snapshot, emit_event
 from app.services.clock import utc_now
 from app.services.forecast import distinct_currencies, stage_probability, summarize
 
@@ -241,6 +243,16 @@ async def move_stage(
         contact_id=deal.contact_id,
         company_id=deal.company_id,
         deal_id=deal.id,
+    )
+    await emit_event(
+        db,
+        tenant_id=tenant_id,
+        trigger=DEAL_STAGE_CHANGED,
+        subject_id=deal.id,
+        snapshot={"deal": deal_snapshot(deal, from_stage=previous)},
+        contact_id=deal.contact_id,
+        owner_id=deal.owner_id,
+        moment=utc_now(),
     )
     await db.commit()
     await db.refresh(deal)
