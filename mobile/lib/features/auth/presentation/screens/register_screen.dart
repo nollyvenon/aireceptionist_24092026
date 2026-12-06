@@ -1,14 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:voicedesk_mobile/app/providers/auth_provider.dart';
 
-class RegisterScreen extends StatefulWidget {
+/// Turns a company name into the workspace slug the server expects: lowercase words joined by hyphens.
+String workspaceSlugFor(String companyName) {
+  return companyName
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+}
+
+class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({Key? key}) : super(key: key);
 
   @override
-  State<RegisterScreen> createState() => _RegisterScreenState();
+  ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterScreenState extends State<RegisterScreen> {
+class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -24,6 +35,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authState = ref.watch(authProvider);
+
+    ref.listen(authProvider, (previous, next) {
+      if (next is AuthAuthenticated) {
+        context.go('/dashboard');
+      }
+    });
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Create Account'),
@@ -53,8 +72,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   prefixIcon: Icon(Icons.business),
                 ),
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
+                  if (value == null || value.trim().isEmpty) {
                     return 'Company name is required';
+                  }
+                  if (workspaceSlugFor(value).isEmpty) {
+                    return 'Company name needs at least one letter or number';
                   }
                   return null;
                 },
@@ -82,6 +104,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 controller: _passwordController,
                 decoration: const InputDecoration(
                   labelText: 'Password',
+                  helperText: 'At least 8 characters, with an uppercase letter and a digit',
                   prefixIcon: Icon(Icons.lock),
                 ),
                 obscureText: true,
@@ -92,14 +115,44 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   if (value.length < 8) {
                     return 'Password must be at least 8 characters';
                   }
+                  if (!value.contains(RegExp(r'[A-Z]'))) {
+                    return 'Password must contain an uppercase letter';
+                  }
+                  if (!value.contains(RegExp(r'[0-9]'))) {
+                    return 'Password must contain a digit';
+                  }
                   return null;
                 },
               ),
               const SizedBox(height: 24),
               ElevatedButton(
-                onPressed: _handleRegister,
-                child: const Text('Create Account'),
+                onPressed: authState.maybeWhen(
+                  loading: () => null,
+                  orElse: () => _handleRegister,
+                ),
+                child: Text(
+                  authState.maybeWhen(
+                    loading: () => 'Creating account...',
+                    orElse: () => 'Create Account',
+                  ),
+                ),
               ),
+              if (authState is AuthError)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.red),
+                    ),
+                    child: Text(
+                      authState.message,
+                      style: TextStyle(color: Colors.red[700]),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -108,9 +161,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _handleRegister() {
-    if (_formKey.currentState!.validate()) {
-      // TODO: Implement registration
-      context.go('/dashboard');
+    if (!_formKey.currentState!.validate()) {
+      return;
     }
+    final companyName = _companyController.text.trim();
+    ref.read(authProvider.notifier).register({
+      'email': _emailController.text.trim(),
+      'password': _passwordController.text,
+      'tenant_name': companyName,
+      'tenant_slug': workspaceSlugFor(companyName),
+    });
   }
 }
