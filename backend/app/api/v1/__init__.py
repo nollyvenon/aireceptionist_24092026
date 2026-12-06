@@ -21,6 +21,7 @@ from app.api.v1.consents import router as consents_router
 from app.api.v1.telephony import router as telephony_router
 from app.api.v1.account import router as account_router
 from app.api.v1.users import router as users_router
+from app.api.v1.workspace import router as workspace_router
 from app.api.v1.conversations import router as conversations_router
 from app.api.v1.campaigns import router as campaigns_router
 from app.api.v1.messaging_webhooks import router as messaging_webhooks_router
@@ -32,6 +33,7 @@ router = APIRouter(prefix="/api/v1")
 router.include_router(auth_router)
 router.include_router(account_router)
 router.include_router(users_router)
+router.include_router(workspace_router)
 router.include_router(calls_router)
 # contact_tools must be registered before contacts: its literal paths (/import, /export.csv, /duplicates) must not match /{contact_id}.
 router.include_router(contact_tools_router)
