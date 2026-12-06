@@ -1,10 +1,23 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import api, { errorDetail } from '@/lib/api'
+
+type WorkspaceProfile = { name: string; email: string; phone: string | null; timezone: string }
+
+const TIMEZONES: { value: string; label: string }[] = [
+  { value: 'UTC', label: 'UTC' },
+  { value: 'America/New_York', label: 'Eastern (America/New_York)' },
+  { value: 'America/Chicago', label: 'Central (America/Chicago)' },
+  { value: 'America/Denver', label: 'Mountain (America/Denver)' },
+  { value: 'America/Los_Angeles', label: 'Pacific (America/Los_Angeles)' },
+  { value: 'Europe/London', label: 'London (Europe/London)' },
+  { value: 'Africa/Lagos', label: 'Lagos (Africa/Lagos)' },
+]
 
 export default function SettingsPage() {
   const [formData, setFormData] = useState({
@@ -13,15 +26,82 @@ export default function SettingsPage() {
     phone: '',
     timezone: 'UTC',
   })
+  const [loaded, setLoaded] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    api
+      .get<WorkspaceProfile>('/v1/workspace')
+      .then(({ data }) => {
+        setFormData({
+          companyName: data.name,
+          email: data.email,
+          phone: data.phone ?? '',
+          timezone: data.timezone,
+        })
+        setLoaded(true)
+      })
+      .catch((err) => setError(errorDetail(err, 'Could not load your company details.')))
+  }, [])
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target
     setFormData(prev => ({ ...prev, [name]: value }))
   }
 
+  const [showPhoneForm, setShowPhoneForm] = useState(false)
+  const [phoneNumber, setPhoneNumber] = useState('')
+  const [phoneCountry, setPhoneCountry] = useState('')
+  const [phoneSaving, setPhoneSaving] = useState(false)
+  const [phoneMessage, setPhoneMessage] = useState('')
+  const [phoneError, setPhoneError] = useState('')
+
+  const addPhoneNumber = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setPhoneSaving(true)
+    setPhoneMessage('')
+    setPhoneError('')
+    try {
+      await api.post('/v1/phone-numbers', {
+        number: phoneNumber.trim(),
+        country: phoneCountry.trim() || null,
+      })
+      setPhoneMessage(`Added ${phoneNumber.trim()}.`)
+      setPhoneNumber('')
+      setPhoneCountry('')
+      setShowPhoneForm(false)
+    } catch (err) {
+      setPhoneError(errorDetail(err, 'Could not add the phone number. Try again.'))
+    } finally {
+      setPhoneSaving(false)
+    }
+  }
+
   const handleSave = async () => {
-    // TODO: Send to API
-    console.log('Saving settings:', formData)
+    setSaving(true)
+    setMessage('')
+    setError('')
+    try {
+      const { data } = await api.patch<WorkspaceProfile>('/v1/workspace', {
+        name: formData.companyName,
+        email: formData.email,
+        phone: formData.phone,
+        timezone: formData.timezone,
+      })
+      setFormData({
+        companyName: data.name,
+        email: data.email,
+        phone: data.phone ?? '',
+        timezone: data.timezone,
+      })
+      setMessage('Settings saved.')
+    } catch (err) {
+      setError(errorDetail(err, 'Could not save your settings. Try again.'))
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -76,15 +156,21 @@ export default function SettingsPage() {
                   onChange={handleChange}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  <option>UTC</option>
-                  <option>EST</option>
-                  <option>CST</option>
-                  <option>MST</option>
-                  <option>PST</option>
+                  {TIMEZONES.map(tz => (
+                    <option key={tz.value} value={tz.value}>
+                      {tz.label}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <Button onClick={handleSave} className="bg-blue-600 hover:bg-blue-700">
-                Save Changes
+              {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+              {message && <p role="status" className="text-sm text-green-700">{message}</p>}
+              <Button
+                onClick={handleSave}
+                disabled={!loaded || saving}
+                className="bg-blue-600 hover:bg-blue-700"
+              >
+                {saving ? 'Saving...' : 'Save Changes'}
               </Button>
             </CardContent>
           </Card>
@@ -95,7 +181,44 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent>
               <p className="text-gray-500 mb-4">Manage your phone numbers connected to VoiceDesk</p>
-              <Button className="bg-blue-600 hover:bg-blue-700">+ Add Phone Number</Button>
+              {!showPhoneForm ? (
+                <Button onClick={() => setShowPhoneForm(true)} className="bg-blue-600 hover:bg-blue-700">
+                  + Add Phone Number
+                </Button>
+              ) : (
+                <form onSubmit={addPhoneNumber} className="space-y-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="phoneNumber">Phone Number</Label>
+                    <Input
+                      id="phoneNumber"
+                      value={phoneNumber}
+                      onChange={e => setPhoneNumber(e.target.value)}
+                      placeholder="+15551234567"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="phoneCountry">Country (optional)</Label>
+                    <Input
+                      id="phoneCountry"
+                      value={phoneCountry}
+                      onChange={e => setPhoneCountry(e.target.value)}
+                      placeholder="US"
+                      maxLength={100}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="submit" disabled={phoneSaving} className="bg-blue-600 hover:bg-blue-700">
+                      {phoneSaving ? 'Adding...' : 'Add Number'}
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => setShowPhoneForm(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </form>
+              )}
+              {phoneMessage && <p role="status" className="text-sm text-green-700 mt-3">{phoneMessage}</p>}
+              {phoneError && <p role="alert" className="text-sm text-red-600 mt-3">{phoneError}</p>}
             </CardContent>
           </Card>
         </div>
