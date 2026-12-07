@@ -8,6 +8,7 @@ import 'package:voicedesk_mobile/features/appointments/presentation/screens/appo
 import 'package:voicedesk_mobile/features/integrations/presentation/screens/integrations_screen.dart';
 import 'package:voicedesk_mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:voicedesk_mobile/features/billing/presentation/screens/billing_summary_screen.dart';
+import 'package:voicedesk_mobile/features/admin/presentation/screens/platform_tenants_screen.dart';
 
 final List<GoRoute> appRoutes = [
   GoRoute(
@@ -45,5 +46,9 @@ final List<GoRoute> appRoutes = [
   GoRoute(
     path: '/billing',
     builder: (context, state) => const BillingSummaryScreen(),
+  ),
+  GoRoute(
+    path: '/admin/tenants',
+    builder: (context, state) => const PlatformTenantsScreen(),
   ),
 ];

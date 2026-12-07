@@ -22,6 +22,7 @@ from app.security.security import (
     get_current_user,
     hash_password,
     load_active_user,
+    record_suspended_refusal,
     require_current_session,
     session_claims,
     verify_password,
@@ -145,6 +146,7 @@ async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
 
     tenant = await db.get(Tenant, user.tenant_id)
     if tenant is None or not tenant.is_active:
+        await record_suspended_refusal(db, str(user.id), source="login")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is inactive"
@@ -220,6 +222,7 @@ async def refresh(data: RefreshTokenRequest, db: AsyncSession = Depends(get_db))
     payload = decode_token(data.refresh_token, REFRESH_TOKEN_TYPE)
     user = await load_active_user(db, payload["sub"])
     if user is None:
+        await record_suspended_refusal(db, payload["sub"], source="refresh")
         raise credentials_exception()
     require_current_session(payload, user)
     access_token = create_access_token(data=session_claims(user))

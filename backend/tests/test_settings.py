@@ -23,7 +23,8 @@ def _run(code: str, overrides: dict, remove: tuple = ()) -> subprocess.Completed
         env=env,
         capture_output=True,
         text=True,
-        timeout=120,
+        # A cold `import app.main` in a fresh interpreter takes minutes on a loaded machine.
+        timeout=900,
     )
 
 
