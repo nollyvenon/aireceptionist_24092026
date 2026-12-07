@@ -88,6 +88,10 @@ PROVIDERS: dict[str, ProviderDefinition] = {
                 "publishable_key", "Publishable key", False, r"pk_(test|live)_[A-Za-z0-9]{16,}",
                 "starts with pk_test_ or pk_live_.",
             ),
+            CredentialField(
+                "webhook_secret", "Webhook signing secret", True, r"whsec_[A-Za-z0-9_]{16,}",
+                "starts with whsec_. Copy it from the webhook endpoint that points at this workspace's billing webhook.",
+            ),
         ),
     ),
 }

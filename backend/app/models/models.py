@@ -632,6 +632,18 @@ class Subscription(Base):
     cancelled_at = Column(DateTime, nullable=True)
 
 
+class PlanPrice(Base):
+    """Monthly price of a paid plan, set by a platform administrator. Checkout uses the current price."""
+    __tablename__ = "plan_prices"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    plan = Column(String(50), nullable=False, unique=True, index=True)
+    amount_cents = Column(Integer, nullable=False)
+    currency = Column(String(3), nullable=False, default="USD")
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    updated_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+
 class APIKey(Base):
     """API Key for tenant"""
     __tablename__ = "api_keys"

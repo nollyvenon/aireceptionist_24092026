@@ -12,8 +12,16 @@ from tests.support import Seed, sync_engine
 SID = "AC" + "a" * 32
 TWILIO = {"account_sid": SID, "auth_token": "b" * 32}
 OPENAI = {"api_key": "sk-" + "c" * 24}
-STRIPE_TEST = {"secret_key": "sk_test_" + "e" * 24, "publishable_key": "pk_test_" + "f" * 24}
-STRIPE_LIVE = {"secret_key": "sk_live_" + "e" * 24, "publishable_key": "pk_live_" + "f" * 24}
+STRIPE_TEST = {
+    "secret_key": "sk_test_" + "e" * 24,
+    "publishable_key": "pk_test_" + "f" * 24,
+    "webhook_secret": "whsec_" + "g" * 24,
+}
+STRIPE_LIVE = {
+    "secret_key": "sk_live_" + "e" * 24,
+    "publishable_key": "pk_live_" + "f" * 24,
+    "webhook_secret": "whsec_" + "g" * 24,
+}
 
 
 def _fake_check(ok: bool, message: str):
