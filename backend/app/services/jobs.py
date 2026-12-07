@@ -174,3 +174,34 @@ async def _execute(db: AsyncSession, job_id: UUID, now) -> str:
     job.last_error = None
     await db.commit()
     return JobStatusEnum.SUCCEEDED
+
+
+def stage_job(
+    db: AsyncSession,
+    *,
+    tenant_id: UUID,
+    kind: str,
+    payload: dict,
+    idempotency_key: str,
+    run_after=None,
+    max_attempts: int = 5,
+) -> BackgroundJob:
+    """Add a job to the caller's transaction without committing it.
+
+    Use this when the job must commit together with the change that made it necessary. The caller
+    commits. The key must be unique by construction (a fresh UUID), because a duplicate key here
+    fails the caller's commit instead of returning the existing job the way enqueue_job does.
+    """
+    job = BackgroundJob(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        kind=kind,
+        payload=payload,
+        status=JobStatusEnum.QUEUED,
+        attempts=0,
+        max_attempts=max_attempts,
+        run_after=run_after or utc_now(),
+        idempotency_key=idempotency_key,
+    )
+    db.add(job)
+    return job

@@ -32,6 +32,11 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () {},
           ),
           ListTile(
+            leading: const Icon(Icons.link),
+            title: const Text('Integrations'),
+            onTap: () => context.push('/settings/integrations'),
+          ),
+          ListTile(
             leading: const Icon(Icons.language),
             title: const Text('Language'),
             onTap: () {},

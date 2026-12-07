@@ -1,0 +1,135 @@
+{
+  "source": "Authored from Salesforce's documented OAuth 2.0 web server flow, token revocation endpoint, REST API v62.0 query and sobjects resources. Not recorded from a live org: no Salesforce sandbox credentials were available.",
+  "scenario": "Connect, pull one remote contact, push a local contact as a create, sync again and update the same record without a duplicate, then revoke the authorization.",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://login.salesforce.com/services/oauth2/token",
+        "form": {
+          "client_id": "test-salesforce-client",
+          "client_secret": "test-salesforce-secret",
+          "grant_type": "authorization_code",
+          "code": "recorded-code",
+          "redirect_uri": "https://voice.voicedesk.test/api/v1/integrations/oauth/callback"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "access_token": "00D.recorded-access",
+          "refresh_token": "5Aep.recorded-refresh",
+          "instance_url": "https://voicedesk-test.my.salesforce.com",
+          "id": "https://login.salesforce.com/id/00D/005",
+          "token_type": "Bearer",
+          "issued_at": "1798000000000",
+          "signature": "recorded-signature"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://voicedesk-test.my.salesforce.com/services/oauth2/userinfo",
+        "headers": { "Authorization": "Bearer 00D.recorded-access" }
+      },
+      "response": {
+        "status": 200,
+        "json": { "preferred_username": "crm.owner@example.test", "user_id": "005RECORDED" }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://voicedesk-test.my.salesforce.com/services/data/v62.0/query",
+        "query": {
+          "q": "SELECT Id, Email, FirstName, LastName, Phone, Title, LastModifiedDate FROM Contact WHERE LastModifiedDate >= 2000-01-01T00:00:00Z ORDER BY LastModifiedDate ASC"
+        },
+        "headers": { "Authorization": "Bearer 00D.recorded-access" }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 1,
+          "done": true,
+          "records": [
+            {
+              "attributes": { "type": "Contact" },
+              "Id": "003RECORDED0001",
+              "Email": "ada@example.test",
+              "FirstName": "Ada",
+              "LastName": "Lovelace",
+              "Phone": null,
+              "Title": "Analyst",
+              "LastModifiedDate": "2026-11-01T10:00:00.000+0000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://voicedesk-test.my.salesforce.com/services/data/v62.0/query",
+        "query": {
+          "q": "SELECT Id, Email, FirstName, LastName, Phone, Title, LastModifiedDate FROM Contact WHERE Email = 'grace@example.test' LIMIT 1"
+        },
+        "headers": { "Authorization": "Bearer 00D.recorded-access" }
+      },
+      "response": {
+        "status": 200,
+        "json": { "totalSize": 0, "done": true, "records": [] }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://voicedesk-test.my.salesforce.com/services/data/v62.0/sobjects/Contact/",
+        "headers": { "Authorization": "Bearer 00D.recorded-access" },
+        "json": { "Email": "grace@example.test", "FirstName": "Grace", "LastName": "Hopper" }
+      },
+      "response": {
+        "status": 201,
+        "json": { "id": "003RECORDED0002", "success": true, "errors": [] }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://voicedesk-test.my.salesforce.com/services/data/v62.0/query",
+        "query": {
+          "q": {
+            "$regex": "SELECT Id, Email, FirstName, LastName, Phone, Title, LastModifiedDate FROM Contact WHERE LastModifiedDate >= [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z ORDER BY LastModifiedDate ASC"
+          }
+        },
+        "headers": { "Authorization": "Bearer 00D.recorded-access" }
+      },
+      "response": {
+        "status": 200,
+        "json": { "totalSize": 0, "done": true, "records": [] }
+      }
+    },
+    {
+      "request": {
+        "method": "PATCH",
+        "url": "https://voicedesk-test.my.salesforce.com/services/data/v62.0/sobjects/Contact/003RECORDED0002",
+        "headers": { "Authorization": "Bearer 00D.recorded-access" },
+        "json": {
+          "Email": "grace@example.test",
+          "FirstName": "Grace",
+          "LastName": "Hopper",
+          "Phone": "+15550199"
+        }
+      },
+      "response": { "status": 204, "text": "" }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://login.salesforce.com/services/oauth2/revoke",
+        "form": { "token": "5Aep.recorded-refresh" }
+      },
+      "response": { "status": 200, "text": "" }
+    }
+  ]
+}

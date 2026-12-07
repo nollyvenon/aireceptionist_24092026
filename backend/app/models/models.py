@@ -1089,3 +1089,104 @@ class MessageTemplate(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "name", name="uq_message_templates_tenant_name"),
     )
+
+
+# ==================== Third-party Integrations (Phase 10) ====================
+
+class IntegrationStatusEnum:
+    CONNECTED = "connected"
+    # The provider rejected the saved authorization. The workspace must connect again.
+    NEEDS_REAUTH = "needs_reauth"
+
+
+class IntegrationConnection(Base):
+    """A workspace's connection to one third-party provider. Secrets are sealed with the provider encryption key."""
+    __tablename__ = "integration_connections"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    provider = Column(String(32), nullable=False)
+    status = Column(String(20), nullable=False, default=IntegrationStatusEnum.CONNECTED)
+    # Sealed JSON: OAuth tokens and the instance URL, or the incoming webhook URL.
+    encrypted_secrets = Column(Text, nullable=False)
+    external_account = Column(String(255), nullable=True)
+    token_expires_at = Column(DateTime, nullable=True)
+    # Notification destinations only: the event types they receive.
+    settings = Column(JSONB, nullable=False, default={})
+    last_synced_at = Column(DateTime, nullable=True)
+    last_error = Column(String(500), nullable=True)
+    connected_by_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "provider", name="uq_integration_connections_tenant_provider"),
+    )
+
+
+class IntegrationExternalRef(Base):
+    """Links a local record to its record in a CRM, so a sync updates the same remote record."""
+    __tablename__ = "integration_external_refs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    provider = Column(String(32), nullable=False)
+    entity_type = Column(String(32), nullable=False)
+    local_id = Column(UUID(as_uuid=True), nullable=False)
+    remote_id = Column(String(255), nullable=False)
+    synced_at = Column(DateTime, nullable=False)
+    # The remote record's modified time as of the last sync. A local change newer than this is pushed.
+    remote_modified_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "provider", "entity_type", "local_id",
+            name="uq_integration_external_refs_local",
+        ),
+        Index("ix_integration_external_refs_remote", "tenant_id", "provider", "entity_type", "remote_id"),
+    )
+
+
+class OutboundWebhookEndpoint(Base):
+    """A URL that receives signed event posts. The URL and signing secret are sealed."""
+    __tablename__ = "outbound_webhook_endpoints"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    url_host = Column(String(255), nullable=False)
+    encrypted_secrets = Column(Text, nullable=False)
+    events = Column(ARRAY(String), nullable=False, default=[])
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_by_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    __table_args__ = (
+        Index("ix_outbound_webhook_endpoints_tenant_active", "tenant_id", "is_active"),
+    )
+
+
+class IntegrationDelivery(Base):
+    """One event bound for one destination. The payload is frozen when the event happens."""
+    __tablename__ = "integration_deliveries"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    # "webhook" with the endpoint id, or the notification provider key ("slack", "teams").
+    destination_kind = Column(String(20), nullable=False)
+    destination_id = Column(String(64), nullable=False)
+    event_id = Column(UUID(as_uuid=True), nullable=False)
+    event_type = Column(String(64), nullable=False)
+    payload = Column(JSONB, nullable=False)
+    status = Column(String(20), nullable=False, default="pending")
+    attempts = Column(Integer, nullable=False, default=0)
+    response_status = Column(Integer, nullable=True)
+    last_error = Column(String(500), nullable=True)
+    idempotency_key = Column(String(255), nullable=False, unique=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False, index=True)
+    delivered_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_integration_deliveries_destination", "tenant_id", "destination_kind", "destination_id", "created_at"),
+    )

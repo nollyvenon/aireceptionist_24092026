@@ -70,6 +70,24 @@ class Settings(BaseSettings):
     # Domain whose local part is the workspace slug, e.g. acme@inbound.example.com.
     EMAIL_INBOUND_DOMAIN: str = ""
 
+    # Third-party integrations (calendars, Slack and Teams, Salesforce and HubSpot, outbound
+    # webhooks) ship behind this flag, off until enabled.
+    INTEGRATIONS_MODULE_ENABLED: bool = False
+    # OAuth apps registered by the platform operator. Each workspace authorizes its own account
+    # against these apps. The redirect URI is PUBLIC_BASE_URL + /api/v1/integrations/oauth/callback.
+    GOOGLE_OAUTH_CLIENT_ID: str = ""
+    GOOGLE_OAUTH_CLIENT_SECRET: str = ""
+    MICROSOFT_OAUTH_CLIENT_ID: str = ""
+    MICROSOFT_OAUTH_CLIENT_SECRET: str = ""
+    # "common" accepts work and personal Microsoft accounts. Use a tenant ID to restrict sign-in.
+    MICROSOFT_OAUTH_TENANT: str = "common"
+    SALESFORCE_OAUTH_CLIENT_ID: str = ""
+    SALESFORCE_OAUTH_CLIENT_SECRET: str = ""
+    # https://login.salesforce.com for production orgs, https://test.salesforce.com for sandboxes.
+    SALESFORCE_LOGIN_URL: str = "https://login.salesforce.com"
+    HUBSPOT_OAUTH_CLIENT_ID: str = ""
+    HUBSPOT_OAUTH_CLIENT_SECRET: str = ""
+
     # Public origin that Twilio reaches (for example https://voice.example.com). Webhook
     # signatures are checked against this origin, so it must match what Twilio calls.
     # Required before any call can be placed or received.

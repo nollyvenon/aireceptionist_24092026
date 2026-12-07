@@ -34,6 +34,7 @@ const MENU_ITEMS: MenuItem[] = [
   { href: '/dashboard/team', label: 'Team', icon: '👥' },
   { href: '/dashboard/settings/security', label: 'Security', icon: '🔐' },
   { href: '/dashboard/settings/providers', label: 'Providers', icon: '🔌' },
+  { href: '/dashboard/settings/integrations', label: 'Integrations', icon: '🔗', feature: 'integrations' },
 ]
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {

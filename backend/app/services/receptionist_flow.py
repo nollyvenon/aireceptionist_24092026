@@ -29,6 +29,8 @@ from app.services.call_lifecycle import (
     public_url,
     receptionist_settings,
 )
+from app.services.integrations.catalog import EVENT_APPOINTMENT_REQUESTED
+from app.services.integrations.hooks import record_appointment_change
 from app.services.phone import lookup_variants, normalize_e164
 from app.services.provider_errors import ProviderNotConfiguredError
 from app.services.voice_receptionist import (
@@ -367,15 +369,17 @@ async def handle_turn(
     if decision.intent == "appointment":
         contact = await ensure_contact(db, tenant.id, normalize_e164(call.from_number), None)
         call.contact_id = contact.id
-        db.add(
-            Appointment(
-                tenant_id=tenant.id,
-                contact_id=contact.id,
-                title="Appointment request from phone call",
-                description=speech[:1000],
-                status=AppointmentStatusEnum.REQUESTED,
-                apt_metadata={"source": "ai_receptionist", "call_id": str(call.id)},
-            )
+        appointment = Appointment(
+            tenant_id=tenant.id,
+            contact_id=contact.id,
+            title="Appointment request from phone call",
+            description=speech[:1000],
+            status=AppointmentStatusEnum.REQUESTED,
+            apt_metadata={"source": "ai_receptionist", "call_id": str(call.id)},
+        )
+        db.add(appointment)
+        await record_appointment_change(
+            db, tenant_id=tenant.id, appointment=appointment, event_type=EVENT_APPOINTMENT_REQUESTED
         )
         return await _finish(db, call, meta, speech, APPOINTMENT_TEXT, "appointment_requested", hangup=False)
 

@@ -6,12 +6,21 @@
  * build time. Each variable is referenced literally so Next.js can inline it
  * into the client bundle.
  */
-export type FeatureKey = 'knowledgeBase' | 'automations' | 'analytics' | 'legalPages' | 'crm' | 'messaging'
+export type FeatureKey =
+  | 'knowledgeBase'
+  | 'automations'
+  | 'analytics'
+  | 'legalPages'
+  | 'crm'
+  | 'messaging'
+  | 'integrations'
 
 export function isFeatureEnabled(feature: FeatureKey): boolean {
   switch (feature) {
     case 'knowledgeBase':
       return process.env.NEXT_PUBLIC_FEATURE_KNOWLEDGE_BASE === 'true'
+    case 'integrations':
+      return process.env.NEXT_PUBLIC_FEATURE_INTEGRATIONS === 'true'
     case 'crm':
       return process.env.NEXT_PUBLIC_FEATURE_CRM === 'true'
     case 'messaging':

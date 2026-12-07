@@ -9,6 +9,7 @@ from app.schemas.schemas import ContactResponse, ContactListResponse, ContactCre
 from app.security.permissions import DELETE_ROLES, WRITE_ROLES
 from app.security.references import ensure_reference
 from app.security.security import get_current_user, get_current_tenant_id, require_role
+from app.services.integrations.hooks import record_contact_created
 
 router = APIRouter(prefix="/contacts", tags=["Contacts"])
 
@@ -75,6 +76,7 @@ async def create_contact(
         **data.model_dump()
     )
     db.add(contact)
+    await record_contact_created(db, tenant_id=tenant_id, contact=contact)
     await db.commit()
     await db.refresh(contact)
 
