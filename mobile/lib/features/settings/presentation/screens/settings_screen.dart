@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:voicedesk_mobile/app/providers/auth_provider.dart';
 
 class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({Key? key}) : super(key: key);
+  const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,7 +34,7 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.notifications),
             title: const Text('Notifications'),
-            onTap: () {},
+            onTap: () => context.push('/settings/notifications'),
           ),
           ListTile(
             leading: const Icon(Icons.link),
@@ -48,10 +48,10 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 20),
           _buildSection(context, 'About'),
-          ListTile(
-            leading: const Icon(Icons.info),
-            title: const Text('Version'),
-            subtitle: const Text('1.0.0'),
+          const ListTile(
+            leading: Icon(Icons.info),
+            title: Text('Version'),
+            subtitle: Text('1.0.0'),
           ),
           const SizedBox(height: 20),
           ElevatedButton.icon(

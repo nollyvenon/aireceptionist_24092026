@@ -32,6 +32,7 @@ from app.api.v1.platform_admin import router as platform_admin_router
 from app.api.v1.features import router as features_router
 from app.api.v1.automations import router as automations_router
 from app.api.v1.copilot import router as copilot_router
+from app.api.v1.devices import router as devices_router
 
 router = APIRouter(prefix="/api/v1")
 
@@ -69,3 +70,4 @@ router.include_router(platform_admin_router)
 router.include_router(features_router)
 router.include_router(automations_router)
 router.include_router(copilot_router)
+router.include_router(devices_router)

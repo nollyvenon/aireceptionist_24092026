@@ -19,7 +19,7 @@ class _FakeAuthNotifier extends AuthNotifier {
   final List<(String, String)> attempts = [];
 
   @override
-  Future<void> login(String email, String password) async {
+  Future<void> login(String email, String password, {String? mfaCode}) async {
     attempts.add((email, password));
     state = const AuthState.loading();
     state = await _outcome(email, password);

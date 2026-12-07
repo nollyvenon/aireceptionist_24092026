@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:voicedesk_mobile/app/providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({Key? key}) : super(key: key);
+  const LoginScreen({super.key});
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -13,12 +13,14 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _codeController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
@@ -94,6 +96,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         return null;
                       },
                     ),
+                    if (authState is AuthMfaRequired) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        'Enter the 6-digit code from your authenticator app.',
+                        key: const Key('mfa-prompt'),
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        key: const Key('mfa-code-field'),
+                        controller: _codeController,
+                        decoration: const InputDecoration(
+                          labelText: 'Two-factor code',
+                          hintText: '123456',
+                          prefixIcon: Icon(Icons.shield),
+                        ),
+                        keyboardType: TextInputType.number,
+                        maxLength: 6,
+                        validator: (value) {
+                          if (value == null || !RegExp(r'^\d{6}$').hasMatch(value.trim())) {
+                            return 'Enter the 6-digit code';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     ElevatedButton.icon(
                       onPressed: authState.maybeWhen(
@@ -111,6 +139,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       label: Text(
                         authState.maybeWhen(
                           loading: () => 'Signing in...',
+                          mfaRequired: () => 'Verify and sign in',
                           orElse: () => 'Sign In',
                         ),
                       ),
@@ -162,11 +191,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _handleLogin() {
-    if (_formKey.currentState!.validate()) {
-      ref.read(authProvider.notifier).login(
-            _emailController.text,
-            _passwordController.text,
-          );
+    if (!_formKey.currentState!.validate()) {
+      return;
     }
+    // The code field only exists once the server has asked for it, so it is sent only then.
+    final needsCode = ref.read(authProvider) is AuthMfaRequired;
+    ref.read(authProvider.notifier).login(
+          _emailController.text,
+          _passwordController.text,
+          mfaCode: needsCode ? _codeController.text.trim() : null,
+        );
   }
 }

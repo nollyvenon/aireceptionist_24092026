@@ -1,0 +1,26 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  errors:
+    # Warnings and infos are treated as failures so CI and local runs agree on a zero-finding bar.
+    unused_import: error
+    unused_element: error
+    unused_local_variable: error
+    deprecated_member_use_from_same_package: error
+  exclude:
+    - build/**
+    - coverage/**
+    - lib/**/*.g.dart
+    - lib/**/*.freezed.dart
+
+linter:
+  rules:
+    prefer_single_quotes: true
+    require_trailing_commas: true
+    always_declare_return_types: true
+    avoid_print: true
+    use_super_parameters: true

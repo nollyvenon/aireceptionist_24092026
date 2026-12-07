@@ -1,51 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:voicedesk_mobile/app/config/theme.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:voicedesk_mobile/app/config/router.dart';
-import 'package:voicedesk_mobile/app/providers/auth_provider.dart';
+import 'package:voicedesk_mobile/app/config/theme.dart';
+import 'package:voicedesk_mobile/app/providers/core_providers.dart';
+import 'package:voicedesk_mobile/core/cache/read_cache.dart';
+import 'package:voicedesk_mobile/features/notifications/presentation/push_listener.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ProviderScope(child: MyApp()));
+  await Hive.initFlutter();
+  final cache = await HiveReadCache.open();
+  runApp(
+    ProviderScope(
+      overrides: [readCacheProvider.overrideWithValue(cache)],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends ConsumerWidget {
-  const MyApp({Key? key}) : super(key: key);
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final router = GoRouter(
-      routes: appRoutes,
-      redirect: (context, state) async {
-        final authState = ref.watch(authProvider);
-        final isLoggedIn = authState.maybeWhen(
-          authenticated: (_) => true,
-          orElse: () => false,
-        );
-
-        if (isLoggedIn) {
-          if (state.matchedLocation == '/login' || state.matchedLocation == '/register') {
-            return '/dashboard';
-          }
-        } else {
-          if (state.matchedLocation.startsWith('/dashboard') ||
-              state.matchedLocation.startsWith('/calls') ||
-              state.matchedLocation.startsWith('/contacts') ||
-              state.matchedLocation.startsWith('/automations')) {
-            return '/login';
-          }
-        }
-        return null;
-      },
-    );
-
     return MaterialApp.router(
       title: 'VoiceDesk AI',
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.system,
-      routerConfig: router,
+      routerConfig: ref.watch(routerProvider),
+      builder: (context, child) => PushListener(child: child ?? const SizedBox.shrink()),
     );
   }
 }

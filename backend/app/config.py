@@ -99,6 +99,11 @@ class Settings(BaseSettings):
     SALESFORCE_LOGIN_URL: str = "https://login.salesforce.com"
     HUBSPOT_OAUTH_CLIENT_ID: str = ""
     HUBSPOT_OAUTH_CLIENT_SECRET: str = ""
+    # Firebase Cloud Messaging (HTTP v1) for mobile push notifications. Both values are needed before any push is
+    # sent. Without them devices can still register, but a test push answers 503 instead of reporting a delivery.
+    FCM_PROJECT_ID: str = ""
+    # Path to the Google service-account JSON that holds the Firebase Cloud Messaging sender role.
+    FCM_SERVICE_ACCOUNT_FILE: str = ""
 
     # Public origin that Twilio reaches (for example https://voice.example.com). Webhook
     # signatures are checked against this origin, so it must match what Twilio calls.
