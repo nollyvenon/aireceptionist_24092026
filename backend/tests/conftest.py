@@ -53,6 +53,8 @@ os.environ["HUBSPOT_OAUTH_CLIENT_ID"] = "test-hubspot-client"
 os.environ["HUBSPOT_OAUTH_CLIENT_SECRET"] = "test-hubspot-secret"
 # Workflow automation is enabled for the suite; the feature-gate tests switch it off.
 os.environ.setdefault("AUTOMATIONS_MODULE_ENABLED", "true")
+# The AI copilot is enabled for the suite; the copilot gate tests switch it off.
+os.environ.setdefault("COPILOT_MODULE_ENABLED", "true")
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402
@@ -65,6 +67,7 @@ os.environ.setdefault("PROVIDER_ENCRYPTION_KEY", Fernet.generate_key().decode())
 from app.database import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from tests.support import TEST_BASE_URL, Seed, sync_engine  # noqa: E402
+from tests.copilot_support import openai_api  # noqa: E402,F401 - OpenAI transport fixture for copilot tests
 
 # NullPool: every request opens its own connection, so the connection is never
 # shared between the event loops TestClient creates per request.

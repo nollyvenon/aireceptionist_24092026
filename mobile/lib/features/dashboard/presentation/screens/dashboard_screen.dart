@@ -67,6 +67,12 @@ class DashboardScreen extends StatelessWidget {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 20),
+            OutlinedButton.icon(
+              onPressed: () => context.go('/copilot'),
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Open AI copilot'),
+            ),
+            const SizedBox(height: 20),
             _buildKPICard(
               context,
               title: 'Total Calls (30d)',

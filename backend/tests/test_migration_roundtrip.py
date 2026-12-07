@@ -66,7 +66,7 @@ def test_the_head_chains_onto_the_session_version_revision(scratch_url: str) -> 
     script = ScriptDirectory.from_config(_alembic_config())
     head = script.get_revision(script.get_current_head())
 
-    assert script.get_current_head() == "010"
+    assert script.get_current_head() == "014"
     assert head is not None
-    assert head.revision == "010"
-    assert head.down_revision == "009"
+    assert head.revision == "014"
+    assert head.down_revision == "013"

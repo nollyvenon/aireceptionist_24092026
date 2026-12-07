@@ -11,6 +11,7 @@ import 'package:voicedesk_mobile/features/billing/presentation/screens/billing_s
 import 'package:voicedesk_mobile/features/admin/presentation/screens/platform_tenants_screen.dart';
 import 'package:voicedesk_mobile/features/automations/presentation/screens/automation_runs_screen.dart';
 import 'package:voicedesk_mobile/features/automations/presentation/screens/automations_screen.dart';
+import 'package:voicedesk_mobile/features/copilot/presentation/screens/copilot_screen.dart';
 
 final List<GoRoute> appRoutes = [
   GoRoute(
@@ -60,5 +61,9 @@ final List<GoRoute> appRoutes = [
   GoRoute(
     path: '/automations/runs',
     builder: (context, state) => const AutomationRunsScreen(),
+  ),
+  GoRoute(
+    path: '/copilot',
+    builder: (context, state) => const CopilotScreen(),
   ),
 ];

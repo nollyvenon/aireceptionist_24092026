@@ -1426,3 +1426,51 @@ class BackupRun(Base):
     location = Column(String(500), nullable=True)
     error_message = Column(Text, nullable=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False, index=True)
+# ==================== AI Copilot (Phase 6) ====================
+
+class CopilotCallStatusEnum:
+    PENDING = "pending"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    REFUSED = "refused"
+    # Attempts that reached the provider or were reserved against the daily limit.
+    COUNTED = (PENDING, SUCCEEDED, FAILED)
+
+
+class CopilotCall(Base):
+    """One copilot AI attempt, kept as metadata only. No prompt or output text is stored."""
+    __tablename__ = "copilot_calls"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    feature = Column(String(40), nullable=False)
+    subject_type = Column(String(20), nullable=False)
+    subject_id = Column(UUID(as_uuid=True), nullable=True)
+    channel = Column(String(20), nullable=True)
+
+    status = Column(String(12), nullable=False, index=True)
+    error_code = Column(String(60), nullable=True)
+    model = Column(String(100), nullable=True)
+    # Count of redacted items per kind, for example {"EMAIL": 1, "PERSON": 2}. Values are never stored.
+    redactions = Column(JSONB, nullable=False, default=dict, server_default="{}")
+    prompt_characters = Column(Integer, nullable=False, default=0, server_default="0")
+    output_characters = Column(Integer, nullable=False, default=0, server_default="0")
+
+    created_at = Column(DateTime, server_default=func.now(), index=True)
+    completed_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index('idx_copilot_calls_tenant_created', 'tenant_id', 'created_at'),
+    )
+
+
+class CopilotTenantLimit(Base):
+    """A workspace's own daily copilot limit. Without a row, the platform default applies."""
+    __tablename__ = "copilot_tenant_limits"
+
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), primary_key=True)
+    daily_limit = Column(Integer, nullable=False)
+    updated_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())

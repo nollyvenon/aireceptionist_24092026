@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import api from '@/lib/api'
+import { CallSummaryPanel } from '@/components/copilot/call-summary-panel'
+import { isFeatureEnabled } from '@/lib/features'
 
 interface Call {
   id: string
@@ -19,6 +21,8 @@ interface Call {
 export default function CallsPage() {
   const [calls, setCalls] = useState<Call[]>([])
   const [loading, setLoading] = useState(true)
+  const [selectedCallId, setSelectedCallId] = useState<string | null>(null)
+  const copilotEnabled = isFeatureEnabled('copilot')
 
   useEffect(() => {
     const fetchCalls = async () => {
@@ -80,7 +84,9 @@ export default function CallsPage() {
                       </td>
                       <td className="py-3">{new Date(call.started_at).toLocaleString()}</td>
                       <td className="py-3">
-                        <Button variant="outline" size="sm">View</Button>
+                        <Button variant="outline" size="sm" onClick={() => setSelectedCallId(call.id)}>
+                          View
+                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -90,6 +96,12 @@ export default function CallsPage() {
           )}
         </CardContent>
       </Card>
+
+      {copilotEnabled && selectedCallId && (
+        <div className="mt-6">
+          <CallSummaryPanel key={selectedCallId} callId={selectedCallId} />
+        </div>
+      )}
     </div>
   )
 }

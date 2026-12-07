@@ -14,6 +14,7 @@ export type FeatureKey =
   | 'crm'
   | 'messaging'
   | 'integrations'
+  | 'copilot'
 
 export function isFeatureEnabled(feature: FeatureKey): boolean {
   switch (feature) {
@@ -25,6 +26,8 @@ export function isFeatureEnabled(feature: FeatureKey): boolean {
       return process.env.NEXT_PUBLIC_FEATURE_CRM === 'true'
     case 'messaging':
       return process.env.NEXT_PUBLIC_FEATURE_MESSAGING === 'true'
+    case 'copilot':
+      return process.env.NEXT_PUBLIC_FEATURE_COPILOT === 'true'
     case 'automations':
       return process.env.NEXT_PUBLIC_FEATURE_AUTOMATIONS === 'true'
     case 'analytics':

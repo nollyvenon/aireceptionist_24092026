@@ -45,6 +45,9 @@ class ApiClient {
     );
   }
 
+  /// The shared HTTP client. Feature repositories use it so they share authentication and error handling.
+  Dio get dio => _dio;
+
   Future<Response<T>> get<T>(
     String path, {
     Map<String, dynamic>? queryParameters,

@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
+import { NextActionsPanel } from '@/components/copilot/next-actions-panel'
+import { isFeatureEnabled } from '@/lib/features'
 
 type Stage = { key: string; name: string; probability: number }
 type Pipeline = { id: string; name: string; stages: Stage[] }
@@ -37,6 +39,8 @@ export default function PipelinePage() {
   const [amount, setAmount] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [copilotDealId, setCopilotDealId] = useState<string | null>(null)
+  const copilotEnabled = isFeatureEnabled('copilot')
 
   const pipeline = pipelines.find((p) => p.id === pipelineId) ?? null
 
@@ -238,6 +242,16 @@ export default function PipelinePage() {
                       <Button type="button" variant="outline" onClick={() => close(deal.id, 'lost')}>
                         Lost
                       </Button>
+                      {copilotEnabled && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          aria-label={`Suggest next steps for ${deal.title}`}
+                          onClick={() => setCopilotDealId(deal.id)}
+                        >
+                          Next steps
+                        </Button>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -246,6 +260,8 @@ export default function PipelinePage() {
           )
         })}
       </div>
+
+      {copilotEnabled && copilotDealId && <NextActionsPanel key={copilotDealId} kind="deals" id={copilotDealId} />}
     </div>
   )
 }

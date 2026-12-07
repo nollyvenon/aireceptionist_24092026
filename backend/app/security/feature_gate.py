@@ -26,3 +26,9 @@ def require_integrations_module() -> None:
 def require_automations_module() -> None:
     if not settings.AUTOMATIONS_MODULE_ENABLED:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+
+def require_copilot_module() -> None:
+    if not settings.COPILOT_MODULE_ENABLED:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")

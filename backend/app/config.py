@@ -9,7 +9,7 @@ falling back to a shared value. Production-grade checks run on every start.
 from typing import Literal
 
 from cryptography.fernet import Fernet
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PLACEHOLDER_SECRET_KEYS = frozenset(
@@ -73,6 +73,10 @@ class Settings(BaseSettings):
     MESSAGE_FREQUENCY_CAP_PER_DAY: int = 3
     # Kill switch for AI-drafted campaign content. Off by default; drafts are never sent automatically.
     AI_FEATURES_ENABLED: bool = False
+    # AI copilot (next-best-action, call summaries, reply drafts). Ships off until a workspace rollout enables it.
+    COPILOT_MODULE_ENABLED: bool = False
+    # Copilot AI attempts a workspace may make in 24 hours when it has no override. 0 disables copilot calls.
+    COPILOT_DAILY_LIMIT_PER_TENANT: int = Field(default=200, ge=0, le=10000)
     # Shared secret the email provider signs inbound mail with (HMAC-SHA256 over the raw body).
     EMAIL_INBOUND_SECRET: str = ""
     # Domain whose local part is the workspace slug, e.g. acme@inbound.example.com.
