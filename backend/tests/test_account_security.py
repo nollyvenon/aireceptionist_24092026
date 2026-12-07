@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.models.models import OneTimeToken, RoleEnum, User
+from app.models.models import OneTimeToken, RoleEnum, Tenant, User
 from app.security.rate_limit import reset_rate_limits
 from app.services import totp
 from app.services.clock import utc_now
@@ -232,6 +232,8 @@ def test_only_owners_and_managers_invite_and_managers_cannot_grant_ownership(
     client: TestClient, seed: Seed
 ) -> None:
     owner = seed.owner("acme-invite-roles")
+    # Starter's three seats are full once the owner, receptionist and manager exist; this test is about roles.
+    update_row(Tenant, owner["tenant_id"], plan="professional")
     _, receptionist_token = _member(seed, owner, RoleEnum.RECEPTIONIST, "acme-invite-roles-rec")
     _, manager_token = _member(seed, owner, RoleEnum.MANAGER, "acme-invite-roles-mgr")
 

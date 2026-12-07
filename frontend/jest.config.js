@@ -21,6 +21,8 @@ const config = {
     './src/app/dashboard/layout.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
     './src/lib/providers.ts': { lines: 90, statements: 90, functions: 90, branches: 90 },
     './src/app/dashboard/settings/providers/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/lib/billing.ts': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/dashboard/billing/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
   },
 }
 

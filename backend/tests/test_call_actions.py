@@ -10,7 +10,7 @@ from twilio.base.exceptions import TwilioException
 
 from app.api.v1 import calls as calls_api
 from app.config import settings
-from app.models.models import AuditLog, Call, PhoneNumber
+from app.models.models import AuditLog, Call, PhoneNumber, Tenant
 from app.services import call_lifecycle
 from tests.support import (
     FakeTwilio,
@@ -47,6 +47,9 @@ def _grant_voice(client: TestClient, owner: dict, contact_id: UUID, status: str 
 
 def _outbound_setup(client: TestClient, seed: Seed, slug: str, *, consent: bool = True, connected: bool = True):
     owner = seed.owner(slug)
+    # Outbound calling is an included feature of the professional plan; the starter plan refuses it.
+    # Plan refusal itself is covered in test_billing_enforcement.py.
+    update_row(Tenant, owner["tenant_id"], plan="professional")
     if connected:
         connect_twilio(client, owner)
     contact_id = seed.contact(owner["tenant_id"], "Grace", phone="+15550123")
@@ -260,6 +263,7 @@ def test_an_outbound_call_is_refused_at_the_concurrent_call_limit(client: TestCl
 
 def test_a_contact_without_a_valid_phone_number_cannot_be_called(client: TestClient, seed: Seed, monkeypatch) -> None:
     owner = seed.owner("acme-out-badphone")
+    update_row(Tenant, owner["tenant_id"], plan="professional")
     connect_twilio(client, owner)
     contact_id = seed.contact(owner["tenant_id"], "Grace", phone="call me maybe")
     number_id = seed.phone_number(owner["tenant_id"], recording_enabled=False)

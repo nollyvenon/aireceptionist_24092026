@@ -51,15 +51,17 @@ def test_upgrade_rejects_plans_outside_the_catalogue(client: TestClient, seed: S
     assert response.json() == {"detail": "Invalid plan"}
 
 
-def test_owner_upgrade_changes_the_plan_for_the_workspace(client: TestClient, seed: Seed) -> None:
+def test_upgrade_without_a_subscription_points_to_checkout(client: TestClient, seed: Seed) -> None:
     owner = seed.owner("acme-bill-upgrade")
     headers = Seed.headers(owner["access_token"])
 
     response = client.post("/api/v1/billing/upgrade", params={"new_plan": "business"}, headers=headers)
     plan = client.get("/api/v1/billing/subscription", headers=headers).json()["plan"]
 
-    assert response.json() == {"status": "upgraded", "new_plan": "business"}
-    assert plan == "business"
+    # A paid plan is only reached through Stripe Checkout; changing the stored plan alone would skip payment.
+    assert response.status_code == 409
+    assert response.json() == {"detail": "No active subscription. Start checkout to choose a paid plan."}
+    assert plan == "starter"
 
 
 def test_usage_counts_only_calls_started_this_month(client: TestClient, seed: Seed) -> None:
@@ -71,8 +73,8 @@ def test_usage_counts_only_calls_started_this_month(client: TestClient, seed: Se
     body = client.get("/api/v1/billing/usage", headers=Seed.headers(owner["access_token"])).json()
 
     assert body["calls_this_month"] == 2
-    assert body["calls_limit"] == 5000
-    assert body["storage_limit"] == 100
+    assert body["calls_limit"] == 500  # the starter plan's monthly allowance
+    assert body["storage_limit"] == 1.0
 
 
 def test_cancel_without_a_subscription_returns_404(client: TestClient, seed: Seed) -> None:
