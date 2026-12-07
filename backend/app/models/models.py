@@ -591,6 +591,9 @@ class Automation(Base):
     # Stats
     executions = Column(Integer, default=0)
     last_executed = Column(DateTime, nullable=True)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # When a scheduled rule fires next (UTC, naive). Null for rules triggered by events.
+    next_run_at = Column(DateTime, nullable=True)
 
     created_at = Column(DateTime, server_default=func.now(), index=True)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
@@ -600,6 +603,87 @@ class Automation(Base):
 
     __table_args__ = (
         Index('idx_automation_tenant', 'tenant_id'),
+        Index('ix_automations_tenant_trigger', 'tenant_id', 'trigger'),
+        Index('ix_automations_due', 'is_active', 'next_run_at'),
+    )
+
+
+class AutomationRunStatusEnum:
+    QUEUED = "queued"
+    RUNNING = "running"
+    # A step failed and the job is waiting out its backoff before the next attempt.
+    RETRYING = "retrying"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    # The rule was disabled or deleted before the run started, or its conditions were not met.
+    SKIPPED = "skipped"
+    ALL = (QUEUED, RUNNING, RETRYING, SUCCEEDED, FAILED, SKIPPED)
+    TERMINAL = (SUCCEEDED, FAILED, SKIPPED)
+
+
+class AutomationStepStatusEnum:
+    PENDING = "pending"
+    SUCCEEDED = "succeeded"
+    # A consent or frequency policy refused the send. Recorded, never retried.
+    BLOCKED = "blocked"
+    # Not applicable to this event, for example no contact is linked.
+    SKIPPED = "skipped"
+    # Retries are exhausted.
+    FAILED = "failed"
+    DONE = (SUCCEEDED, BLOCKED, SKIPPED)
+
+
+class AutomationRun(Base):
+    """One firing of a rule. Holds a snapshot of the rule at fire time, and a log of each step's outcome."""
+    __tablename__ = "automation_runs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    # SET NULL so the history of a deleted rule survives it. automation_name keeps the name.
+    automation_id = Column(UUID(as_uuid=True), ForeignKey("automations.id", ondelete="SET NULL"), nullable=True, index=True)
+    automation_name = Column(String(255), nullable=False)
+    trigger = Column(String(100), nullable=False, index=True)
+    # Unique per firing. A scheduled slot for one contact, or one event, creates at most one run.
+    dedupe_key = Column(String(255), nullable=False, unique=True)
+    subject_type = Column(String(20), nullable=True)
+    subject_id = Column(UUID(as_uuid=True), nullable=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    status = Column(String(20), nullable=False, default=AutomationRunStatusEnum.QUEUED, server_default=AutomationRunStatusEnum.QUEUED, index=True)
+    reason = Column(String(255), nullable=True)
+    # Subject fields the conditions were checked against, and the owner of the subject if it has one.
+    context = Column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Copy of the rule's actions at fire time. Editing the rule does not change a run already queued.
+    actions = Column(JSONB, nullable=False, default=list, server_default="[]")
+    steps = Column(JSONB, nullable=False, default=list, server_default="[]")
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    manual_retries = Column(Integer, nullable=False, default=0, server_default="0")
+    last_error = Column(String(500), nullable=True)
+
+    created_at = Column(DateTime, server_default=func.now(), nullable=False, index=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
+    completed_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_automation_runs_tenant_created", "tenant_id", "created_at"),
+    )
+
+
+class UserNotification(Base):
+    """An in-app message for a staff member, written by a rule's notify step."""
+    __tablename__ = "user_notifications"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    run_id = Column(UUID(as_uuid=True), ForeignKey("automation_runs.id", ondelete="SET NULL"), nullable=True, index=True)
+    title = Column(String(255), nullable=False)
+    body = Column(Text, nullable=False)
+    read_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False, index=True)
+
+    __table_args__ = (
+        Index("ix_user_notifications_user_unread", "tenant_id", "user_id", "read_at"),
     )
 
 

@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     BACKUP_REPORT_TOKEN: str = ""
     # The last successful backup of each kind must be newer than this, or the console reports backups as stale.
     BACKUP_MAX_AGE_HOURS: int = 26
+    # Workflow automation (rules that run on events and schedules). Off until enabled. When off, no rule fires.
+    AUTOMATIONS_MODULE_ENABLED: bool = False
     # Most messages one contact may receive in 24 hours across all campaigns and replies.
     MESSAGE_FREQUENCY_CAP_PER_DAY: int = 3
     # Kill switch for AI-drafted campaign content. Off by default; drafts are never sent automatically.

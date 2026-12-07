@@ -95,6 +95,36 @@ async def enqueue_job(
     return job
 
 
+def stage_job(
+    db: AsyncSession,
+    *,
+    tenant_id: UUID,
+    kind: str,
+    payload: dict,
+    idempotency_key: str,
+    run_after=None,
+    max_attempts: int = 5,
+) -> BackgroundJob:
+    """Add a job to the caller's transaction without committing it.
+
+    A domain change and the jobs it causes commit together, so neither exists without the other.
+    The caller must choose a key that cannot repeat; this helper does not look for an existing job.
+    """
+    job = BackgroundJob(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        kind=kind,
+        payload=payload,
+        status=JobStatusEnum.QUEUED,
+        attempts=0,
+        max_attempts=max_attempts,
+        run_after=run_after or utc_now(),
+        idempotency_key=idempotency_key,
+    )
+    db.add(job)
+    return job
+
+
 async def _claim(db: AsyncSession, worker_id: str, limit: int, now) -> list[UUID]:
     """Lease up to `limit` due jobs to this worker and return their IDs."""
     # A worker that died mid-job leaves a lease behind. Expired leases go back to the queue.

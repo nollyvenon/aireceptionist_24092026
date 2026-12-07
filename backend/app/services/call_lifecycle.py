@@ -24,6 +24,8 @@ from app.models.models import (
     Tenant,
 )
 from app.schemas.receptionist import ReceptionistSettings
+from app.services.automations.catalog import CALL_COMPLETED, CALL_MISSED
+from app.services.automations.engine import call_snapshot, emit_event
 from app.services.business_hours import is_open
 from app.services.clock import utc_now
 from app.services.consent import current_consent
@@ -66,6 +68,8 @@ STATUS_RANK = {
     CallStatusEnum.FAILED: 4,
 }
 TERMINAL_STATUSES = frozenset({CallStatusEnum.COMPLETED, CallStatusEnum.MISSED, CallStatusEnum.FAILED})
+# Automation events raised when a call reaches these statuses.
+CALL_EVENT_TRIGGERS = {CallStatusEnum.COMPLETED: CALL_COMPLETED, CallStatusEnum.MISSED: CALL_MISSED}
 LIVE_STATUSES = (CallStatusEnum.CONNECTED, CallStatusEnum.ON_HOLD)
 
 SUMMARY_JOB = "call.summarize"
@@ -157,6 +161,18 @@ async def apply_provider_status(
     call.duration_seconds = new_duration
     if new_status in TERMINAL_STATUSES and call.ended_at is None:
         call.ended_at = now
+    trigger = CALL_EVENT_TRIGGERS.get(new_status)
+    if trigger is not None:
+        # Staged with the status change, so a rule fires once per real transition.
+        await emit_event(
+            db,
+            tenant_id=call.tenant_id,
+            trigger=trigger,
+            subject_id=call.id,
+            snapshot={"call": call_snapshot(call)},
+            contact_id=call.contact_id,
+            moment=now,
+        )
     await db.commit()
     if new_status == CallStatusEnum.COMPLETED:
         await enqueue_job(

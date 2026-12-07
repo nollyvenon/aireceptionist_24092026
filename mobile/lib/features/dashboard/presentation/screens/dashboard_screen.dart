@@ -9,6 +9,13 @@ class DashboardScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dashboard'),
+        actions: [
+          IconButton(
+            tooltip: 'Automations',
+            icon: const Icon(Icons.bolt),
+            onPressed: () => context.go('/automations'),
+          ),
+        ],
       ),
       bottomNavigationBar: BottomNavigationBar(
         items: const [

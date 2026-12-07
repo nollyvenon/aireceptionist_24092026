@@ -35,6 +35,8 @@ const config = {
     './src/app/admin/system-logs/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
     './src/app/admin/audit/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
     './src/app/admin/backups/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/lib/automations.ts': { lines: 90, statements: 90, functions: 90, branches: 90 },
+    './src/app/dashboard/automations/page.tsx': { lines: 90, statements: 90, functions: 90, branches: 90 },
   },
 }
 

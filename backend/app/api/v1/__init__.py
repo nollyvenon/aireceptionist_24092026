@@ -30,6 +30,7 @@ from app.api.v1.message_templates import router as message_templates_router
 from app.api.v1.integrations import router as integrations_router
 from app.api.v1.platform_admin import router as platform_admin_router
 from app.api.v1.features import router as features_router
+from app.api.v1.automations import router as automations_router
 
 router = APIRouter(prefix="/api/v1")
 
@@ -65,3 +66,4 @@ router.include_router(message_templates_router)
 router.include_router(integrations_router)
 router.include_router(platform_admin_router)
 router.include_router(features_router)
+router.include_router(automations_router)

@@ -51,6 +51,8 @@ os.environ["SALESFORCE_OAUTH_CLIENT_ID"] = "test-salesforce-client"
 os.environ["SALESFORCE_OAUTH_CLIENT_SECRET"] = "test-salesforce-secret"
 os.environ["HUBSPOT_OAUTH_CLIENT_ID"] = "test-hubspot-client"
 os.environ["HUBSPOT_OAUTH_CLIENT_SECRET"] = "test-hubspot-secret"
+# Workflow automation is enabled for the suite; the feature-gate tests switch it off.
+os.environ.setdefault("AUTOMATIONS_MODULE_ENABLED", "true")
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402
