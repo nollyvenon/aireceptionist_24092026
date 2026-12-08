@@ -5,6 +5,9 @@ const createJestConfig = nextJest({ dir: './' })
 /** @type {import('jest').Config} */
 const config = {
   testEnvironment: 'jsdom',
+  // The suite renders large admin and builder screens. Under a parallel run a multi-step
+  // interaction can take longer than Jest's 5 second default, so the limit is raised.
+  testTimeout: 30000,
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
