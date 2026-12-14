@@ -1,19 +1,30 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:voicedesk_mobile/core/services/api_client.dart';
+import 'package:voicedesk_mobile/features/auth/data/google_sign_in_service.dart';
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   return AuthNotifier();
 });
 
+final googleSignInServiceProvider =
+    Provider<GoogleSignInService>((ref) => GoogleSignInService());
+
+/// Whether the login screen offers Google. Resolves to false when the server cannot say.
+final googleSignInEnabledProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(googleSignInServiceProvider).isEnabled(),
+);
+
 class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier({ApiClient? apiClient})
+  AuthNotifier({ApiClient? apiClient, GoogleSignInService? google})
       : _apiClient = apiClient ?? ApiClient(),
+        _google = google ?? GoogleSignInService(apiClient: apiClient),
         super(const AuthState.initial()) {
     _checkAuth();
   }
 
   final ApiClient _apiClient;
+  final GoogleSignInService _google;
 
   Future<void> _checkAuth() async {
     final token = await _apiClient.getToken();
@@ -35,6 +46,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = AuthState.authenticated(token);
     } catch (e) {
       state = AuthState.error(_errorMessage(e, 'Sign-in failed. Check your connection and try again.'));
+    }
+  }
+
+  /// Signs in with a Google account. The server issues the same session token as a password sign-in.
+  Future<void> loginWithGoogle() async {
+    state = const AuthState.loading();
+    try {
+      final token = await _google.signIn();
+      await _apiClient.setToken(token);
+      state = AuthState.authenticated(token);
+    } on GoogleSignInException catch (error) {
+      state = AuthState.error(error.message);
+    } catch (error) {
+      state = AuthState.error(_errorMessage(
+          error, 'Google sign-in could not be completed. Try again.'));
     }
   }
 

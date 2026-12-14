@@ -26,7 +26,7 @@ class _FakeAuthNotifier extends AuthNotifier {
   }
 }
 
-Widget _buildApp(_FakeAuthNotifier notifier) {
+Widget _buildApp(_FakeAuthNotifier notifier, {bool googleEnabled = false}) {
   final router = GoRouter(
     initialLocation: '/login',
     routes: [
@@ -43,7 +43,10 @@ Widget _buildApp(_FakeAuthNotifier notifier) {
   );
 
   return ProviderScope(
-    overrides: [authProvider.overrideWith((ref) => notifier)],
+    overrides: [
+      authProvider.overrideWith((ref) => notifier),
+      googleSignInEnabledProvider.overrideWith((ref) async => googleEnabled),
+    ],
     child: MaterialApp.router(routerConfig: router),
   );
 }
@@ -53,6 +56,8 @@ Finder get _passwordField => find.byType(TextFormField).at(1);
 Finder get _signInButton => find.text('Sign In');
 
 void main() {
+  _googleTests();
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
@@ -161,5 +166,56 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Register page'), findsOneWidget);
+  });
+}
+
+/// Records Google sign-in attempts and can hold the request open to show the busy state.
+class _GoogleAuthNotifier extends _FakeAuthNotifier {
+  _GoogleAuthNotifier({this.hold = false}) : super((email, password) async => const AuthState.initial());
+
+  final bool hold;
+  int googleAttempts = 0;
+
+  @override
+  Future<void> loginWithGoogle() async {
+    googleAttempts++;
+    state = const AuthState.loading();
+    if (!hold) {
+      state = const AuthState.error('Google sign-in was cancelled.');
+    }
+  }
+}
+
+void _googleTests() {
+  testWidgets('Google sign-in is not offered when the administrator has not set it up', (tester) async {
+    await tester.pumpWidget(_buildApp(_FakeAuthNotifier((e, p) async => const AuthState.initial())));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('google-sign-in')), findsNothing);
+  });
+
+  testWidgets('Google sign-in is offered and starts the flow when tapped', (tester) async {
+    final notifier = _GoogleAuthNotifier();
+    await tester.pumpWidget(_buildApp(notifier, googleEnabled: true));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('google-sign-in')));
+    await tester.pumpAndSettle();
+
+    expect(notifier.googleAttempts, 1);
+    expect(find.text('Google sign-in was cancelled.'), findsOneWidget);
+  });
+
+  testWidgets('the Google button is disabled while a sign-in is in progress', (tester) async {
+    final notifier = _GoogleAuthNotifier(hold: true);
+    await tester.pumpWidget(_buildApp(notifier, googleEnabled: true));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('google-sign-in')));
+    await tester.pump();
+
+    final button = tester.widget<OutlinedButton>(find.byKey(const Key('google-sign-in')));
+    expect(button.onPressed, isNull);
+    expect(notifier.googleAttempts, 1);
   });
 }

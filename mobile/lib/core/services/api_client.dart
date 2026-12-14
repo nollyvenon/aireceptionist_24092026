@@ -2,6 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class ApiClient {
+  /// The API root every feature targets, including the CRM features.
+  static const String baseUrl = 'http://localhost:8000/api';
+
   static final ApiClient _instance = ApiClient._internal();
 
   late Dio _dio;
@@ -18,7 +21,7 @@ class ApiClient {
   void _initDio() {
     _dio = Dio(
       BaseOptions(
-        baseUrl: 'http://localhost:8000/api',
+        baseUrl: baseUrl,
         connectTimeout: const Duration(seconds: 30),
         receiveTimeout: const Duration(seconds: 30),
         contentType: Headers.jsonContentType,
@@ -67,9 +70,19 @@ class ApiClient {
     return _dio.put<T>(path, data: data);
   }
 
+  Future<Response<T>> patch<T>(
+    String path, {
+    dynamic data,
+  }) async {
+    return _dio.patch<T>(path, data: data);
+  }
+
   Future<Response<T>> delete<T>(String path) async {
     return _dio.delete<T>(path);
   }
+
+  /// The configured client (base URL, timeouts and session interceptors). Shared by the CRM transport.
+  Dio get http => _dio;
 
   Future<void> setToken(String token) async {
     await _storage.write(key: 'auth_token', value: token);

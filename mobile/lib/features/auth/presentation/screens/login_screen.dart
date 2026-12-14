@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:voicedesk_mobile/app/providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({Key? key}) : super(key: key);
+  const LoginScreen({super.key});
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -25,6 +25,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
+    final googleEnabled =
+        ref.watch(googleSignInEnabledProvider).valueOrNull ?? false;
 
     ref.listen(authProvider, (previous, next) {
       if (next is AuthAuthenticated) {
@@ -115,6 +117,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                     ),
+                    if (googleEnabled) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        key: const Key('google-sign-in'),
+                        onPressed: authState is AuthLoading
+                            ? null
+                            : () => ref.read(authProvider.notifier).loginWithGoogle(),
+                        icon: const Icon(Icons.g_mobiledata),
+                        label: const Text('Continue with Google'),
+                      ),
+                    ],
                     if (authState is AuthError)
                       Padding(
                         padding: const EdgeInsets.only(top: 16),

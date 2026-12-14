@@ -11,7 +11,7 @@ void main() async {
 }
 
 class MyApp extends ConsumerWidget {
-  const MyApp({Key? key}) : super(key: key);
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,9 +29,9 @@ class MyApp extends ConsumerWidget {
             return '/dashboard';
           }
         } else {
-          if (state.matchedLocation.startsWith('/dashboard') ||
-              state.matchedLocation.startsWith('/calls') ||
-              state.matchedLocation.startsWith('/contacts')) {
+          // Every screen except sign-in and registration requires a session, including all CRM routes.
+          const publicPaths = {'/login', '/register'};
+          if (!publicPaths.contains(state.matchedLocation)) {
             return '/login';
           }
         }

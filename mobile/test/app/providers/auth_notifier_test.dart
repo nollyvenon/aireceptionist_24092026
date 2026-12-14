@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voicedesk_mobile/app/providers/auth_provider.dart';
 import 'package:voicedesk_mobile/core/services/api_client.dart';
+import 'package:voicedesk_mobile/features/auth/data/google_sign_in_service.dart';
 
 /// Test double for the HTTP layer. AuthNotifier only uses the calls implemented here;
 /// any other call fails loudly so a test cannot pass by accident.
@@ -218,6 +220,82 @@ void main() {
           'Registration failed. Check your connection and try again.',
         ),
       );
+    });
+  });
+
+  group('Google sign-in', () {
+    test('stores the token from the callback and authenticates', () async {
+      final api = _FakeApiClient();
+      final notifier = AuthNotifier(
+        apiClient: api,
+        google: GoogleSignInService(
+          apiClient: api,
+          browser: ({required url, required callbackUrlScheme}) async =>
+              'voicedesk://google-sign-in#access_token=google-token',
+        ),
+      );
+      await _settle();
+
+      await notifier.loginWithGoogle();
+
+      expect(api.storedToken, 'google-token');
+      expect(notifier.state, isA<AuthAuthenticated>().having((s) => s.token, 'token', 'google-token'));
+    });
+
+    test('a cancelled sign-in returns to the signed-out form with a message', () async {
+      final api = _FakeApiClient();
+      final notifier = AuthNotifier(
+        apiClient: api,
+        google: GoogleSignInService(
+          apiClient: api,
+          browser: ({required url, required callbackUrlScheme}) async =>
+              throw PlatformException(code: 'CANCELED'),
+        ),
+      );
+      await _settle();
+
+      await notifier.loginWithGoogle();
+
+      expect(api.storedToken, isNull);
+      expect(notifier.state, isA<AuthError>().having((s) => s.message, 'message', 'Google sign-in was cancelled.'));
+    });
+
+    test('an unexpected failure gets the generic message and stores nothing', () async {
+      final api = _FakeApiClient();
+      final notifier = AuthNotifier(
+        apiClient: api,
+        google: GoogleSignInService(
+          apiClient: api,
+          browser: ({required url, required callbackUrlScheme}) async =>
+              throw StateError('internal detail that must not reach the screen'),
+        ),
+      );
+      await _settle();
+
+      await notifier.loginWithGoogle();
+
+      expect(api.storedToken, isNull);
+      expect(
+        notifier.state,
+        isA<AuthError>().having((s) => s.message, 'message', 'Google sign-in could not be completed. Try again.'),
+      );
+    });
+
+    test('a server message from the failed sign-in is shown as it is', () async {
+      final api = _FakeApiClient();
+      final notifier = AuthNotifier(
+        apiClient: api,
+        google: GoogleSignInService(
+          apiClient: api,
+          browser: ({required url, required callbackUrlScheme}) async =>
+              'voicedesk://google-sign-in?google_error=Your%20email%20is%20not%20verified.',
+        ),
+      );
+      await _settle();
+
+      await notifier.loginWithGoogle();
+
+      expect(notifier.state, isA<AuthError>().having((s) => s.message, 'message', 'Your email is not verified.'));
     });
   });
 
