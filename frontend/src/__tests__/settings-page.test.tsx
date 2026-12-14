@@ -42,12 +42,24 @@ function routeGet(overrides: Record<string, unknown> = {}) {
   return (url: string) => Promise.resolve({ data: url in routes ? routes[url] : profile })
 }
 
+const originalLocation = window.location
+
 beforeEach(() => {
   mockGet.mockReset()
   mockPatch.mockReset()
   mockPost.mockReset()
   mockGet.mockImplementation(routeGet())
   window.confirm = jest.fn(() => true)
+  // Stub navigation so Stripe redirects set a plain href instead of jsdom's unimplemented navigation.
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    writable: true,
+    value: { href: 'http://localhost/dashboard/settings', search: '' },
+  })
+})
+
+afterEach(() => {
+  Object.defineProperty(window, 'location', { configurable: true, writable: true, value: originalLocation })
 })
 
 it('loads the saved company details into the form', async () => {
@@ -170,6 +182,7 @@ it('redirects to Stripe checkout for a first purchase', async () => {
   })
 
   expect(mockPost).toHaveBeenCalledWith('/v1/billing/checkout', { plan: 'business' })
+  expect(window.location.href).toBe('https://checkout.stripe.test/session/cs_1')
 })
 
 it('confirms an in-place plan change without leaving the page', async () => {
@@ -208,6 +221,7 @@ it('opens the Stripe billing portal for invoices', async () => {
   })
 
   expect(mockPost).toHaveBeenCalledWith('/v1/billing/portal')
+  expect(window.location.href).toBe('https://billing.stripe.test/portal/p_1')
 })
 
 it('cancels a paid subscription after confirmation and says when it ends', async () => {

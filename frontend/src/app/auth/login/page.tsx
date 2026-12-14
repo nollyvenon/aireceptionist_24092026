@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/hooks/useAuth'
-import { errorDetail } from '@/lib/api'
+import api, { API_BASE_URL, errorDetail } from '@/lib/api'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -19,6 +19,17 @@ export default function LoginPage() {
   const [needsMfa, setNeedsMfa] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [googleEnabled, setGoogleEnabled] = useState(false)
+
+  useEffect(() => {
+    // Set by the Google callback when the sign-in did not complete.
+    const googleError = new URLSearchParams(window.location.search).get('google_error')
+    if (googleError) setError(googleError)
+    api
+      .get<{ enabled: boolean }>('/v1/auth/google/status')
+      .then(({ data }) => setGoogleEnabled(data.enabled))
+      .catch(() => setGoogleEnabled(false))
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -115,6 +126,18 @@ export default function LoginPage() {
               {loading ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
+
+          {googleEnabled && (
+            <div className="mt-6 space-y-3">
+              <div className="text-center text-xs uppercase tracking-wide text-gray-500">or</div>
+              <a
+                href={`${API_BASE_URL}/v1/auth/google/start`}
+                className="flex w-full items-center justify-center rounded-md border border-slate-600 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100"
+              >
+                Continue with Google
+              </a>
+            </div>
+          )}
 
           <div className="mt-6 text-center text-sm text-gray-400">
             Don&apos;t have an account?{' '}

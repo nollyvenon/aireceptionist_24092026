@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import api, { errorDetail } from '@/lib/api'
+import GoogleSignInSetup from './google-sign-in-setup'
 
 type WorkspaceProfile = { name: string; email: string; phone: string | null; timezone: string }
 type PlanPrice = { plan: string; amount_cents: number; currency: string }
@@ -380,6 +381,8 @@ export default function SettingsPage() {
               </div>
             </CardContent>
           </Card>
+
+          {isPlatformAdmin && <GoogleSignInSetup />}
 
           {isPlatformAdmin && (
             <Card className="bg-white">

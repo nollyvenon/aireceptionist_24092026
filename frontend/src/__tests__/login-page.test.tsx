@@ -72,6 +72,26 @@ describe('LoginPage', () => {
     expect(await screen.findByText('Login failed')).toBeInTheDocument()
   })
 
+  it('asks for the authenticator code when two-factor is enabled and sends it with the retry', async () => {
+    mockLogin
+      .mockRejectedValueOnce({ response: { data: { detail: 'Two-factor code required' } } })
+      .mockResolvedValueOnce({ access_token: 'session-token' })
+
+    render(<LoginPage />)
+    await submitCredentials('owner@acme.example.com', 'TestPassword123')
+
+    expect(await screen.findByText('Enter the 6-digit code from your authenticator app.')).toBeInTheDocument()
+    expect(mockPush).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Two-factor code'), { target: { value: '123456' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sign In' }))
+    })
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'))
+    expect(mockLogin).toHaveBeenLastCalledWith('owner@acme.example.com', 'TestPassword123', '123456')
+  })
+
   it('disables the submit button while the request is pending', async () => {
     mockLogin.mockReturnValue(new Promise(() => undefined))
 
