@@ -2,7 +2,8 @@ from datetime import timedelta
 
 from fastapi.testclient import TestClient
 
-from tests.support import Seed, utc_now_naive
+from app.models.models import Call
+from tests.support import Seed, update_row, utc_now_naive
 
 
 def test_overview_summarises_calls_bookings_and_qualified_leads(client: TestClient, seed: Seed) -> None:
@@ -100,3 +101,45 @@ def test_call_analytics_excludes_days_outside_the_window(client: TestClient, see
     ).json()
 
     assert body["by_date"] == {}
+
+
+def test_sentiment_counts_scored_and_unscored_calls_within_the_window(client: TestClient, seed: Seed) -> None:
+    owner = seed.owner("acme-analytics-sentiment")
+    tenant_id = owner["tenant_id"]
+    headers = Seed.headers(owner["access_token"])
+    positive_id = seed.call(tenant_id)
+    seed.call(tenant_id)  # no sentiment recorded yet
+    negative_id = seed.call(tenant_id)
+    odd_id = seed.call(tenant_id)
+    seed.call(tenant_id, started_at=utc_now_naive() - timedelta(days=45))
+    update_row(Call, positive_id, sentiment="Positive")
+    update_row(Call, negative_id, sentiment="negative")
+    update_row(Call, odd_id, sentiment="sarcastic")
+
+    body = client.get("/api/v1/analytics/sentiment", headers=headers).json()
+
+    assert body["period_days"] == 30
+    assert body["total_calls"] == 4
+    assert body["counts"] == {"positive": 1, "neutral": 0, "negative": 1, "unscored": 2}
+    assert body["positive_share"] == 50.0
+
+
+def test_sentiment_reports_zero_share_when_nothing_is_scored(client: TestClient, seed: Seed) -> None:
+    owner = seed.owner("acme-analytics-sentiment-none")
+
+    body = client.get("/api/v1/analytics/sentiment", params={"days": 7}, headers=Seed.headers(owner["access_token"])).json()
+
+    assert body == {
+        "period_days": 7,
+        "total_calls": 0,
+        "counts": {"positive": 0, "neutral": 0, "negative": 0, "unscored": 0},
+        "positive_share": 0,
+    }
+
+
+def test_sentiment_rejects_windows_outside_one_to_365_days(client: TestClient, seed: Seed) -> None:
+    owner = seed.owner("acme-analytics-sentiment-window")
+    headers = Seed.headers(owner["access_token"])
+
+    assert client.get("/api/v1/analytics/sentiment", params={"days": 0}, headers=headers).status_code == 422
+    assert client.get("/api/v1/analytics/sentiment", params={"days": 366}, headers=headers).status_code == 422

@@ -313,6 +313,7 @@ class KnowledgeBaseDocResponse(BaseModel):
     source_url: Optional[str]
     is_indexed: bool
     tags: List[str]
+    ai_agent_id: Optional[UUID] = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

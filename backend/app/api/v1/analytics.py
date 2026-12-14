@@ -123,3 +123,42 @@ async def get_calls_analytics(
         "by_date": by_date,
         "period_days": days,
     }
+
+
+SENTIMENT_LABELS = ("positive", "neutral", "negative")
+
+
+@router.get("/sentiment")
+async def get_sentiment_analytics(
+    days: int = Query(30, ge=1, le=365),
+    current_user: User = Depends(get_current_user),
+    tenant_id: UUID = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Call sentiment breakdown for the period. Calls with no recognised score (empty or unknown label) are counted as unscored."""
+    start_date = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
+
+    result = await db.execute(
+        select(Call.sentiment, func.count(Call.id))
+        .where(Call.tenant_id == tenant_id, Call.started_at >= start_date)
+        .group_by(Call.sentiment)
+    )
+    counts = {label: 0 for label in SENTIMENT_LABELS}
+    counts["unscored"] = 0
+    for sentiment, count in result.all():
+        normalized = (sentiment or "").strip().lower()
+        if not normalized:
+            counts["unscored"] += count
+        elif normalized in SENTIMENT_LABELS:
+            counts[normalized] += count
+        else:
+            counts["unscored"] += count
+
+    total = sum(counts.values())
+    scored = total - counts["unscored"]
+    return {
+        "period_days": days,
+        "total_calls": total,
+        "counts": counts,
+        "positive_share": (counts["positive"] / scored * 100) if scored else 0,
+    }

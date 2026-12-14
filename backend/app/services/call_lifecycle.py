@@ -166,6 +166,11 @@ async def apply_provider_status(
             payload={"call_id": str(call.id)},
             idempotency_key=SUMMARY_IDEMPOTENCY.format(call_id=call.id),
         )
+    if new_status == CallStatusEnum.COMPLETED:
+        # Imported here: automations depends on this module's neighbours, so a module-level import would cycle.
+        from app.services.automations import run_trigger_safely
+
+        await run_trigger_safely(db, tenant_id=call.tenant_id, trigger="call_ended", entity_id=call.id)
     return True
 
 
@@ -260,6 +265,35 @@ async def transfer_live_call(db: AsyncSession, call: Call, to_number: str) -> No
     call.status = CallStatusEnum.TRANSFERRED
     call.call_outcome = call.call_outcome or "transferred"
     await db.commit()
+
+
+class RecordingStateError(Exception):
+    """The call's recording is not in a state that allows the requested action. The message is safe to show."""
+
+
+async def set_call_recording(db: AsyncSession, call: Call, action: str) -> str:
+    """Start or stop recording a connected call through Twilio. The recording state is kept on the call."""
+    if call.status not in LIVE_STATUSES or not call.call_sid:
+        raise CallNotLiveError("Only a connected call can be recorded.")
+    meta = dict(call.call_metadata or {})
+    twilio: TwilioService = await build_twilio_service(db, call.tenant_id)
+    if action == "start":
+        if meta.get("recording_status") == "in_progress":
+            raise RecordingStateError("This call is already being recorded.")
+        recording_sid = twilio.start_recording(call.call_sid, public_url("/api/v1/telephony/twilio/recording"))
+        meta.pop("recording_error", None)
+        meta.update({"recording_sid": recording_sid, "recording_status": "in_progress"})
+    elif action == "stop":
+        recording_sid = meta.get("recording_sid")
+        if meta.get("recording_status") != "in_progress" or not recording_sid:
+            raise RecordingStateError("No recording is in progress for this call.")
+        twilio.stop_recording(call.call_sid, recording_sid)
+        meta["recording_status"] = "stopped"
+    else:
+        raise ValueError(f"Unknown recording action: {action}")
+    call.call_metadata = meta
+    await db.commit()
+    return meta["recording_status"]
 
 
 async def summarize_call_job(db: AsyncSession, job: BackgroundJob) -> None:

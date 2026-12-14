@@ -644,6 +644,16 @@ class PlanPrice(Base):
     updated_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
+class PlatformSetting(Base):
+    """A platform-wide setting. The value is stored encrypted (secret box) because some hold credentials."""
+    __tablename__ = "platform_settings"
+
+    key = Column(String(100), primary_key=True)
+    value_encrypted = Column(Text, nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    updated_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+
 class APIKey(Base):
     """API Key for tenant"""
     __tablename__ = "api_keys"

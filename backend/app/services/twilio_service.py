@@ -143,6 +143,16 @@ class TwilioService:
             logger.error(f"Error starting recording: {e}")
             raise
 
+    def stop_recording(self, call_sid: str, recording_sid: str) -> None:
+        """Stop an in-progress recording. The recording itself is kept and still reaches the recording callback."""
+        client = self._require_client()
+        try:
+            client.calls(call_sid).recordings(recording_sid).update(status="stopped")
+            logger.info(f"Stopped recording {recording_sid} on call {call_sid}")
+        except Exception as e:
+            logger.error(f"Error stopping recording: {e}")
+            raise
+
     def delete_recording(self, recording_sid: str) -> None:
         """Delete a recording at the provider, so retention applies to the provider's copy too."""
         client = self._require_client()

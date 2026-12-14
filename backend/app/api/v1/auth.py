@@ -1,7 +1,10 @@
 import logging
 from datetime import timedelta
+from typing import Literal
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException, Request, Response, status, Depends
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status, Depends
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +16,7 @@ from app.schemas.schemas import (
 )
 from app.api.v1.account import verify_login_code
 from app.security.audit import record_audit
+from app.services import google_oauth
 from app.security.security import (
     REFRESH_TOKEN_TYPE,
     create_access_token,
@@ -226,4 +230,108 @@ async def refresh(data: RefreshTokenRequest, db: AsyncSession = Depends(get_db))
     return TokenResponse(
         access_token=access_token,
         expires_in=_access_expires_in(),
+    )
+
+
+GOOGLE_NOT_SET_UP = "Google sign-in is not set up yet. A platform administrator can add it in Settings."
+
+
+@router.get("/google/status")
+async def google_status(db: AsyncSession = Depends(get_db)):
+    """Whether the login page should offer Google. Reveals nothing about the credentials."""
+    try:
+        config = await google_oauth.load_config(db)
+    except google_oauth.GoogleOAuthNotConfiguredError:
+        return {"enabled": False}
+    return {"enabled": config is not None and bool(settings.PUBLIC_BASE_URL)}
+
+
+@router.get("/google/start")
+async def google_start(
+    target: Literal["web", "mobile"] = Query("web"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Send the browser to Google's consent screen with a signed state value.
+
+    [target] says where the sign-in returns: the web app (default) or the mobile app.
+    """
+    try:
+        config = await google_oauth.load_config(db)
+        if config is None:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=GOOGLE_NOT_SET_UP)
+        url = google_oauth.authorization_url(config, google_oauth.create_state(target))
+    except google_oauth.GoogleOAuthNotConfiguredError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    return RedirectResponse(url, status_code=status.HTTP_302_FOUND)
+
+
+@router.get("/google/callback")
+async def google_callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """Finish a Google sign-in. Every outcome redirects the browser to the app; failures carry a safe message.
+
+    Web sign-ins return to the web app. Mobile sign-ins return to the app's URL scheme. Only the
+    fixed targets in google_oauth are ever used, so no address comes from the request.
+    """
+    target = google_oauth.TARGET_WEB
+    if state:
+        # A cancelled or failed sign-in still returns to where it started. A state that does not verify
+        # falls back to the web app, so a forged value can never choose the mobile return address.
+        try:
+            target = google_oauth.verify_state(state)
+        except google_oauth.GoogleOAuthError:
+            target = google_oauth.TARGET_WEB
+
+    def failed(message: str) -> RedirectResponse:
+        if target == google_oauth.TARGET_MOBILE:
+            return RedirectResponse(
+                f"{google_oauth.MOBILE_RETURN_URL}?{urlencode({'google_error': message})}",
+                status_code=status.HTTP_302_FOUND,
+            )
+        return RedirectResponse(
+            f"{settings.FRONTEND_URL}/auth/login?{urlencode({'google_error': message})}",
+            status_code=status.HTTP_302_FOUND,
+        )
+
+    if error or not code or not state:
+        return failed("Google sign-in was cancelled.")
+    try:
+        config = await google_oauth.load_config(db)
+        if config is None:
+            return failed(GOOGLE_NOT_SET_UP)
+        google_oauth.verify_state(state)
+        profile = await google_oauth.fetch_profile(config, code)
+        user, created = await google_oauth.resolve_user(db, profile)
+    except (google_oauth.GoogleOAuthError, google_oauth.GoogleOAuthNotConfiguredError) as exc:
+        await db.rollback()
+        return failed(str(exc))
+
+    user.login_attempts = 0
+    user.locked_until = None
+    user.last_login = utc_now()
+    await record_audit(
+        db,
+        request=request,
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        action="auth.google.signup" if created else "auth.google.login",
+        resource_type="user",
+        resource_id=str(user.id),
+        changes={"provider": "google"},
+    )
+    await db.commit()
+    await db.refresh(user)
+    fragment = google_oauth.redirect_fragment(
+        create_access_token(data=session_claims(user)),
+        create_refresh_token(data=session_claims(user)),
+        _access_expires_in(),
+    )
+    return RedirectResponse(
+        f"{google_oauth.return_base(target, settings.FRONTEND_URL)}#{fragment}",
+        status_code=status.HTTP_302_FOUND,
     )

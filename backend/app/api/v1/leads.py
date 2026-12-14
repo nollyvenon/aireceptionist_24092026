@@ -7,6 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.services.automations import run_trigger_safely
 from app.models.models import Company, Contact, Lead, LeadStatusEnum, User
 from app.schemas.crm import LeadConversionResponse, LeadCreate, LeadListResponse, LeadResponse, LeadUpdate
 from app.security.feature_gate import require_crm_module
@@ -116,6 +117,7 @@ async def create_lead(
     db.add(lead)
     await db.commit()
     await db.refresh(lead)
+    await run_trigger_safely(db, tenant_id=tenant_id, trigger="lead_created", entity_id=lead.id)
     return _to_response(lead)
 
 

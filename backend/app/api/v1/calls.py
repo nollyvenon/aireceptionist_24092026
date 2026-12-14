@@ -1,5 +1,8 @@
+from typing import Literal
+
 import httpx
 from fastapi import APIRouter, HTTPException, status, Depends, Query, Request, Response
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, func
 from twilio.base.exceptions import TwilioException
@@ -17,6 +20,8 @@ from app.services.call_lifecycle import (
     OutboundRefusedError,
     ProviderRejectedCallError,
     PublicUrlNotConfiguredError,
+    RecordingStateError,
+    set_call_recording,
     start_outbound_call,
     transfer_live_call,
 )
@@ -233,6 +238,48 @@ async def transfer_call(
     )
     await db.commit()
     return {"status": "transferred", "call_id": str(call_id)}
+
+
+class RecordingAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["start", "stop"]
+
+
+@router.post("/{call_id}/record")
+async def record_call(
+    request: Request,
+    call_id: UUID,
+    data: RecordingAction,
+    current_user: User = Depends(require_role(*WRITE_ROLES)),
+    tenant_id: UUID = Depends(get_current_tenant_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Start or stop recording a connected call. The state is kept on the call and every change is audited."""
+    call = await _tenant_call(db, call_id, tenant_id)
+    resource_id = str(call.id)
+    try:
+        recording_status = await set_call_recording(db, call, data.action)
+    except (CallNotLiveError, RecordingStateError) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ProviderNotConfiguredError as exc:
+        raise _twilio_not_connected() from exc
+    except (TwilioException, OSError) as exc:  # the Twilio client uses requests, whose network errors are OSError
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The telephony provider rejected the recording change.",
+        ) from exc
+    await record_audit(
+        db,
+        request=request,
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        action=f"call.recording.{data.action}",
+        resource_type="call",
+        resource_id=resource_id,
+        changes={"recording_status": recording_status},
+    )
+    await db.commit()
+    return {"call_id": resource_id, "recording_status": recording_status}
 
 
 @router.get("/{call_id}/recording")

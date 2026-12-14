@@ -34,6 +34,7 @@ def test_workspace_profile_is_readable_by_members(client: TestClient, seed: Seed
 
 def test_owner_update_is_saved_returned_and_audited(client: TestClient, seed: Seed) -> None:
     owner = seed.owner("acme-workspace-save")
+    before = client.get("/api/v1/workspace", headers=_headers(owner)).json()
 
     response = client.patch("/api/v1/workspace", json=_update_body(), headers=_headers(owner))
 
@@ -43,7 +44,7 @@ def test_owner_update_is_saved_returned_and_audited(client: TestClient, seed: Se
     assert fetched["timezone"] == "America/New_York"
     assert fetched["phone"] == "+15551234567"
     (entry,) = rows(AuditLog, AuditLog.action == "workspace.update")
-    assert entry.changes["before"]["name"] == "acme-workspace-save"
+    assert entry.changes["before"]["name"] == before["name"]
     assert entry.changes["after"]["name"] == "Acme Dental"
 
 
@@ -95,7 +96,7 @@ def test_unknown_timezone_is_refused(client: TestClient, seed: Seed) -> None:
 
     response = client.patch(
         "/api/v1/workspace",
-        json=_update_body(timezone="EST"),
+        json=_update_body(timezone="Mars/Olympus_Mons"),
         headers=_headers(owner),
     )
 

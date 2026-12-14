@@ -21,6 +21,8 @@ bcrypt==4.1.1
 cryptography==41.0.7
 python-dotenv==1.0.0
 tenacity==8.2.3
+pypdf==5.1.0
+python-docx==1.1.2
 pytest==7.4.3
 pytest-asyncio==0.21.1
 pytest-cov==4.1.0

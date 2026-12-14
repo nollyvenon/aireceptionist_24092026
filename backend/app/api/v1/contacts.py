@@ -4,6 +4,7 @@ from sqlalchemy import select, desc, func
 from uuid import UUID
 
 from app.database import get_db
+from app.services.automations import run_trigger_safely
 from app.models.models import Company, Contact, User
 from app.schemas.schemas import ContactResponse, ContactListResponse, ContactCreate, ContactUpdate
 from app.security.permissions import DELETE_ROLES, WRITE_ROLES
@@ -77,6 +78,7 @@ async def create_contact(
     db.add(contact)
     await db.commit()
     await db.refresh(contact)
+    await run_trigger_safely(db, tenant_id=tenant_id, trigger="contact_created", entity_id=contact.id)
 
     return ContactResponse.model_validate(contact)
 

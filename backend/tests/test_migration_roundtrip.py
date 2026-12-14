@@ -65,4 +65,4 @@ def test_the_session_version_revision_is_the_head(scratch_url: str) -> None:
 
     script = ScriptDirectory.from_config(_alembic_config())
 
-    assert script.get_current_head() == "010"  # 010_plan_prices is the head of the Stripe billing chain
+    assert script.get_current_head() == "012"  # 012_platform_settings is the current head

@@ -4,6 +4,7 @@ from sqlalchemy import select, func
 from uuid import UUID
 
 from app.database import get_db
+from app.services.automations import run_trigger_safely
 from app.models.models import Appointment, Contact, User
 from app.schemas.schemas import AppointmentResponse, AppointmentListResponse, AppointmentCreate, AppointmentUpdate
 from app.security.permissions import DELETE_ROLES, WRITE_ROLES
@@ -63,6 +64,7 @@ async def create_appointment(
     db.add(appointment)
     await db.commit()
     await db.refresh(appointment)
+    await run_trigger_safely(db, tenant_id=tenant_id, trigger="appointment_created", entity_id=appointment.id)
 
     return AppointmentResponse.model_validate(appointment)
 

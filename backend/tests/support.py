@@ -328,6 +328,7 @@ class FakeTwilio:
         self.transfers: list[tuple[str, str]] = []
         self.recordings_started: list[tuple[str, str]] = []
         self.recordings_deleted: list[str] = []
+        self.recordings_stopped: list[tuple[str, str]] = []
 
     def create_call(self, from_number, to_number, twiml_url, status_callback=None) -> str:
         if self.create_error is not None:
@@ -352,6 +353,11 @@ class FakeTwilio:
             raise self.recording_error
         self.recordings_started.append((call_sid, status_callback_url))
         return "RE" + "8" * 32
+
+    def stop_recording(self, call_sid: str, recording_sid: str) -> None:
+        if self.recording_error is not None:
+            raise self.recording_error
+        self.recordings_stopped.append((call_sid, recording_sid))
 
     def delete_recording(self, recording_sid: str) -> None:
         if self.delete_error is not None:
