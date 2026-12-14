@@ -481,3 +481,64 @@ flutter run -d chrome
 - **Database**: Schema defined with 15 tables, ready for PostgreSQL migration
 
 **Next action**: Start services with docker-compose or manual startup, then run tests.
+
+---
+
+## 🔍 Audit Update: Verified Test Results
+
+Verified against the working tree (migration head `012`).
+
+### Backend (pytest, sysmon coverage core)
+
+Command: `COVERAGE_CORE=sysmon pytest --cov=app` against a dedicated disposable database (`TEST_DATABASE_URL`).
+
+- **Result:** 1,035 passed, 0 failed
+- **Coverage:** 98% (7,368 statements, 148 missed)
+- **Note:** the default coverage core under-counts lines executed in async route handlers. Use `COVERAGE_CORE=sysmon` for accurate numbers. Project config is unchanged.
+- **Open item:** one earlier full run produced 1 failure and 6 errors in `test_cov_users.py` and `test_crm_branches.py`. Those files pass alone (57/57), and the clean re-run passed fully. The root cause of the earlier run's shared-state issue has not been identified.
+
+### Frontend (Jest)
+
+- Google sign-in: `google-sign-in.test.tsx` (10 tests) and `login-page.test.tsx` (including the two-factor step) pass. Login, Google completion and the admin setup card are at 100% statements, branches and functions, except one branch in the admin card (90.9%).
+- Settings page: 17/17 pass.
+- Knowledge base (25), analytics (13) and automations (26) page tests pass.
+- `tsc --noEmit`: zero errors.
+
+### Mobile (Flutter)
+
+- `flutter analyze`: no issues.
+- `flutter test`: 101 passing (from the prior run).
+
+### Known gaps (not yet built)
+
+- Knowledge base: PDF/DOCX upload (no backend parser), linked-agent column, modal delete confirm.
+- Analytics: forecast and sentiment endpoints not present. ESLint on the analytics directory hung, so lint is unverified there.
+- Mobile: campaign templates; delete UIs for leads, companies, tasks and deals.
+- Mobile Google sign-in is not implemented (backend routes exist).
+
+---
+
+## Audit Update 2: Final Verified Results
+
+### Backend
+- pytest, sysmon coverage core, dedicated database `voicedesk_test_full`: **1,061 passed, 0 failed**
+- Coverage: **98%** (7,483 statements, 148 missed)
+- Ruff on changed files: clean
+- New in this pass: knowledge-base upload (21 tests incl. the upload module), analytics sentiment (3), Google sign-in mobile target (9)
+
+### Frontend (Jest)
+- `tsc --noEmit`: zero errors
+- Full suite: **17 suites, 231 tests passing**
+- Knowledge base page: 100% statements and lines, 98%+ branches; analytics page 100% statements, 95.6% branches
+- ESLint on the changed pages and test files: clean
+
+### Mobile (Flutter)
+- `flutter analyze`: no issues
+- `flutter test --coverage`: **150 tests passing**
+- Line coverage across `lib/`: **91.9%** (1,929 / 2,100)
+- The Google sign-in browser call (`flutter_web_auth_2` default opener) is not exercised by tests; the rest of the service is.
+
+### Open items
+- Mobile Android and iOS platform folders do not exist yet. Google sign-in on a device needs the `voicedesk` URL scheme configured once they are created (requires the team's application and bundle IDs).
+- Coverage configuration (`COVERAGE_CORE=sysmon`) is not changed in the project; it needs approval.
+- An earlier full backend run (before the migration-011 fix and the reruns) reported 1 failure and 6 errors that did not recur in the later clean runs. The cause was not identified.

@@ -195,8 +195,10 @@ aireceptionist/
 - `POST /api/v1/auth/register` — Register new account
 - `POST /api/v1/auth/login` — Login with email/password
 - `POST /api/v1/auth/login/google` — OAuth login
-- `POST /api/v1/auth/2fa/setup` — Setup 2FA
-- `POST /api/v1/auth/2fa/verify` — Verify 2FA code
+- `POST /api/v1/auth/mfa/setup` — Start 2FA setup (returns the TOTP secret and provisioning URI)
+- `POST /api/v1/auth/mfa/enable` — Confirm a 2FA code and turn 2FA on
+- `POST /api/v1/auth/mfa/disable` — Turn 2FA off (requires a valid code)
+- Login: when 2FA is on, `POST /api/v1/auth/login` requires `mfa_code`
 
 ### Phone & Calls
 - `GET /api/v1/calls` — List calls
@@ -261,12 +263,16 @@ kubectl logs -f deployment/backend -n voicedesk
 
 ## Documentation
 
-- [Architecture](docs/architecture.md)
-- [Database Schema](docs/database.md)
-- [API Reference](docs/api.md)
-- [Security](docs/security.md)
-- [Deployment Guide](docs/deployment.md)
-- [Contributing Guidelines](CONTRIBUTING.md)
+The `docs/` folder is not in the repository yet. Use these root documents instead:
+
+- [Setup](SETUP.md)
+- [Deployment](DEPLOYMENT.md)
+- [Implementation status](IMPLEMENTATION_STATUS.md)
+- [Final status](FINAL_STATUS.md)
+- [Test report](TEST_REPORT.md)
+- Interactive API reference: `/api/docs` on a running backend
+
+Not yet written: architecture, database schema, security and contributing guides.
 
 ## License
 

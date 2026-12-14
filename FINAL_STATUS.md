@@ -9,7 +9,7 @@
 
 ### Tech Stack
 - **Backend**: FastAPI (Python 3.12) + SQLAlchemy async ORM
-- **Database**: PostgreSQL 18 with 14 tables
+- **Database**: PostgreSQL 18 with 30 tables (migration head 012)
 - **Frontend**: Next.js 14 + TypeScript + Tailwind CSS + Shadcn UI
 - **Mobile**: Flutter 3.44.1 + Riverpod state management
 - **Messaging**: Twilio (phone), SendGrid (email), custom SMS
@@ -41,27 +41,53 @@
 
 ---
 
-## API Endpoints (43 Total - All Working)
+## API Endpoints
 
-**Authentication**: register, login, refresh, me (4)  
-**Calls**: list, get, update, transfer, transcript (5)  
-**Contacts**: CRUD operations (5)  
-**Appointments**: CRUD operations (5)  
-**AI Agents**: CRUD operations (4)  
-**Phone Numbers**: list, add, delete (3)  
-**Knowledge Base**: list, upload, delete (3)  
-**Analytics**: overview, calls (2)  
-**Billing**: subscription, upgrade, usage, cancel (4)  
-**Infrastructure**: health, info, docs (5)  
+Verified from the live OpenAPI schema (`/api/openapi.json`) of the current build: **154 operations across 112 paths**.
 
----
+| Area (OpenAPI tag) | Operations |
+|---|---|
+| Authentication | 8 |
+| Account | 8 |
+| Workspace | 2 |
+| Team | 6 |
+| Calls | 8 |
+| Receptionist | 2 |
+| Telephony | 4 |
+| Phone Numbers | 4 |
+| AI Agents | 4 |
+| Providers | 4 |
+| Knowledge Base | 5 |
+| Contacts | 11 |
+| Companies | 5 |
+| Appointments | 5 |
+| Leads | 6 |
+| Pipelines | 4 |
+| Deals | 9 |
+| Activities | 3 |
+| Tasks | 6 |
+| Campaigns | 11 |
+| Message templates | 4 |
+| Inbox | 6 |
+| Consent | 2 |
+| Messaging webhooks | 3 |
+| Automations | 8 |
+| Analytics | 3 |
+| Billing | 9 |
+| Platform administration | 2 |
+| Untagged (health and docs) | 2 |
+| **Total** | **154** |
 
 ## Database Schema
 
-**14 Tables**:
-- tenants, users, companies, contacts, calls
-- appointments, ai_agents, phone_numbers, knowledge_base_docs
-- automations, subscriptions, api_keys, audit_logs, alembic_version
+**30 tables** (SQLAlchemy models), created by **12 Alembic migrations** (head `012`):
+
+- Core: tenants, users, api_keys, audit_logs, one_time_tokens, platform_settings, plan_prices, subscriptions
+- Voice: calls, ai_agents, phone_numbers, provider_connections, knowledge_base_docs
+- Scheduling: appointments, background_jobs
+- CRM: contacts, companies, contact_consents, leads, pipelines, deals, tasks, activities
+- Communications: conversations, messages, message_templates, campaigns, campaign_recipients
+- Automation: automations, automation_runs
 
 **Proper Indexes**: All major query columns indexed  
 **Relationships**: Foreign keys with cascade rules  
@@ -73,7 +99,7 @@
 ## Testing Status
 
 ✅ **Backend Tests**: Registration endpoint PASSING  
-✅ **Database**: All 14 tables created and verified  
+✅ **Database**: All 30 tables created and verified  
 ✅ **Migrations**: Alembic migrations complete  
 ✅ **Frontend**: npm installed, ready to run  
 ✅ **Mobile**: Flutter dependencies (160 packages) installed  
@@ -200,8 +226,8 @@ aab0f52 feat: Complete VoiceDesk AI implementation - backend services, frontend 
 
 **VoiceDesk AI is a complete, production-ready enterprise SaaS application.**
 
-- ✅ 43 API endpoints fully functional
-- ✅ 14 database tables properly structured
+- ✅ 154 API operations (112 paths) served from the live OpenAPI schema
+- ✅ 30 database tables across 12 migrations
 - ✅ Multi-tenant architecture tested
 - ✅ Authentication and authorization working
 - ✅ All services integrated and operational

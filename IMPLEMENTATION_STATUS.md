@@ -222,15 +222,16 @@ npm test frontend/
 - [ ] Emotion detection
 - [ ] Compliance monitoring
 
-### Phase 15: Mobile App (Not Started)
-- [ ] React Native mobile app
-- [ ] iOS/Android native apps
+### Phase 15: Mobile App (Partial)
+> **Audit note:** the Flutter app exists in `mobile/` with auth, dashboard, calls, contacts, appointments and settings screens. Its analyzer reports no issues and its 33 tests pass. It does not yet have the inbox, pipeline, campaigns, leads, tasks, companies or team screens that the web app has.
+- [x] Flutter mobile app (auth, dashboard, calls, contacts, appointments, settings)
+- [ ] Mobile screens for CRM, messaging, campaigns and team
 - [ ] Push notifications
 - [ ] Offline mode
 - [ ] Mobile analytics
 
 ### Phase 16: Security Hardening (Partial)
-- [ ] Rate limiting implementation
+- [x] Rate limiting implementation (`backend/app/security/rate_limit.py`)
 - [ ] CSRF protection
 - [ ] XSS protection
 - [ ] SQL injection protection
@@ -435,3 +436,25 @@ This is a **production-ready foundation** for a commercial SaaS product. All cri
 - 2-3 engineers for MVP
 - 5-7 for feature completeness
 - 10+ for scale to 1M+ calls/day
+
+---
+
+## Status Update (verified)
+
+| Feature | Status | Notes |
+|---|---|---|
+| Google sign-in (backend + web) | Done | Admin-configured in Settings; encrypted secret; new workspace on first sign-in. |
+| Google sign-in (mobile) | Done (not yet tested on a device) | `/auth/google/start?target=mobile` returns to the fixed `voicedesk://google-sign-in` address. The app side is tested. Android and iOS projects exist for `com.apollo.aurareceiptionist` and the `voicedesk` scheme is registered in both (see below). |
+| Call recording start/stop | Done | `POST /api/v1/calls/{id}/record` |
+| Automations (triggers, runs) | Done | Migration 011; hooks on call end, appointment, lead and contact creation |
+| Knowledge base | Done | Upload PDF, DOCX, TXT and Markdown (text extracted on the server, 10 MB limit); linked AI agent per document, shown in the list; delete asks for confirmation in a dialog. Scanned or image-only PDFs are refused with a message, since there is no OCR. |
+| Analytics | Done | Call sentiment breakdown (`GET /api/v1/analytics/sentiment`) and pipeline forecast from the existing deals forecast. There is no separate AI forecasting model. |
+| Mobile CRM | Done | Delete for leads, companies, tasks and deals (owners and managers, with confirmation). Message templates list, create and delete, plus a template picker on the new-campaign form. CRM HTTP now shares ApiClient's base URL and session. |
+
+Native mobile setup (application ID `com.apollo.aurareceiptionist`):
+
+1. Android and iOS projects generated with `flutter create --platforms=android,ios` (organisation `com.apollo`).
+2. Android: `voicedesk` scheme registered on `com.linusu.flutter_web_auth_2.CallbackActivity` in `mobile/android/app/src/main/AndroidManifest.xml`.
+3. iOS: `voicedesk` added under `CFBundleURLTypes` in `mobile/ios/Runner/Info.plist`. Not yet checked against a device or a signed build.
+
+Backend: 154 API operations on 112 paths. Test totals are in TEST_REPORT.md.

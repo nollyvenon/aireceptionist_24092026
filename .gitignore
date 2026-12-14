@@ -48,3 +48,10 @@ htmlcov/
 # Cache
 .cache/
 tmp/
+
+mobile/.dart_tool
+mobile/build
+
+frontend/coverage
+backend/.coverage
+backend/.coverage.JOHNNYUP-PC.pid13916.XqIlp4px.HxCGPkrglybh

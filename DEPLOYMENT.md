@@ -14,6 +14,8 @@ Production deployment instructions for AWS, Heroku, Azure, and other platforms.
 - [ ] Security audit completed
 - [ ] Rate limiting configured
 - [ ] CORS settings finalized
+- [ ] Google sign-in (optional): `PUBLIC_BASE_URL` and `FRONTEND_URL` set to the production URLs, the redirect URI `<PUBLIC_BASE_URL>/api/v1/auth/google/callback` registered in Google Cloud Console, and the Client ID and secret saved in the admin panel (see SETUP.md, "Google Sign-In Setup")
+- [x] Mobile Google sign-in: the `voicedesk://google-sign-in` return scheme is registered in the Android and iOS projects for `com.apollo.aurareceiptionist` (see SETUP.md, "Google Sign-In Setup", step 5)
 
 ## AWS Deployment (EC2 + RDS + ElastiCache)
 

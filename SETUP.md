@@ -210,6 +210,17 @@ alembic upgrade head
 ### Frontend (Optional)
 - `NEXT_PUBLIC_STRIPE_KEY` - Stripe public key
 
+## Google Sign-In Setup
+
+Google sign-in is configured by the platform administrator in the app, not in environment variables.
+
+1. **Backend prerequisites**: set `PUBLIC_BASE_URL` (the public URL of the API, e.g. `https://api.example.com`) and `FRONTEND_URL` (the public URL of the web app). `PROVIDER_ENCRYPTION_KEY` must be set, because the client secret is stored encrypted.
+2. **Google Cloud Console**: create an OAuth 2.0 Client ID of type "Web application". Add this authorized redirect URI:
+   `<PUBLIC_BASE_URL>/api/v1/auth/google/callback`
+3. **Admin panel**: sign in as a platform super administrator, open Dashboard > Settings > "Google sign-in (platform administrator)", and enter the Client ID (must end in `.apps.googleusercontent.com`) and the Client secret. The secret is write-only: it is never shown again after saving.
+4. **Behaviour**: once saved, the login page shows "Continue with Google". A Google account whose email is verified and which matches an existing active account signs in to that account (accounts with two-factor authentication enabled are refused and must use the password flow). A first-time Google email creates a new workspace with the user as owner.
+5. **Mobile app**: the mobile app uses the same Client ID and redirect URI. After Google finishes, the backend returns to the fixed app URL `voicedesk://google-sign-in` (never taken from the request). The native registration is in place for application ID `com.apollo.aurareceiptionist`: the `voicedesk` scheme is registered on `com.linusu.flutter_web_auth_2.CallbackActivity` in `mobile/android/app/src/main/AndroidManifest.xml` and in `CFBundleURLTypes` in `mobile/ios/Runner/Info.plist`. A new platform or bundle ID needs the same registration.
+
 ## Troubleshooting
 
 ### PostgreSQL Connection Error
