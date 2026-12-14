@@ -3,15 +3,19 @@ import api from '@/lib/api'
 
 import { ReactNode, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { FeatureKey, isFeatureEnabled } from '@/lib/features'
+import { FeatureKey, featureForPath, isFeatureEnabled } from '@/lib/features'
+import { CONFIG_ROLES, MEMBER_MANAGE_ROLES } from '@/lib/roles'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 interface MenuItem {
   href: string
   label: string
   icon: string
   feature?: FeatureKey
+  // When set, only these roles see the entry. The API enforces the same rule.
+  roles?: readonly string[]
 }
 
 // Entries with a feature flag are hidden until their page exists.
@@ -31,14 +35,37 @@ const MENU_ITEMS: MenuItem[] = [
   { href: '/dashboard/inbox', label: 'Inbox', icon: '💬', feature: 'messaging' },
   { href: '/dashboard/campaigns', label: 'Campaigns', icon: '📣', feature: 'messaging' },
   { href: '/dashboard/settings', label: 'Settings', icon: '⚙️' },
-  { href: '/dashboard/team', label: 'Team', icon: '👥' },
+  { href: '/dashboard/team', label: 'Team', icon: '👥', roles: MEMBER_MANAGE_ROLES },
   { href: '/dashboard/settings/security', label: 'Security', icon: '🔐' },
-  { href: '/dashboard/settings/providers', label: 'Providers', icon: '🔌' },
+  { href: '/dashboard/settings/providers', label: 'Providers', icon: '🔌', roles: CONFIG_ROLES },
 ]
+
+// Shown in place of a page whose feature flag is off. Its data calls are never made.
+function FeatureDisabledNotice() {
+  return (
+    <section
+      role="status"
+      data-testid="feature-disabled"
+      className="max-w-xl mx-auto mt-16 rounded-lg bg-white p-8 shadow text-center"
+    >
+      <h2 className="text-xl font-semibold text-gray-800">This feature is not enabled</h2>
+      <p className="mt-3 text-gray-600">
+        This part of VoiceDesk is turned off for this installation. Ask your administrator to enable it.
+      </p>
+      <Link href="/dashboard" className="mt-6 inline-block text-blue-600 hover:underline">
+        Back to dashboard
+      </Link>
+    </section>
+  )
+}
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter()
+  const pathname = usePathname()
   const [authorized, setAuthorized] = useState(false)
+  const { role } = useCurrentUser()
+  const gatedFeature = featureForPath(pathname)
+  const featureOff = gatedFeature !== null && !isFeatureEnabled(gatedFeature)
 
   // Client-side guard: send visitors without a stored token to sign-in.
   // The API still enforces authentication on every request.
@@ -66,7 +93,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return null
   }
 
-  const visibleItems = MENU_ITEMS.filter(item => !item.feature || isFeatureEnabled(item.feature))
+  const visibleItems = MENU_ITEMS.filter(
+    item =>
+      (!item.feature || isFeatureEnabled(item.feature)) &&
+      (!item.roles || (role !== null && item.roles.includes(role))),
+  )
 
   return (
     <div className="flex h-screen bg-background">
@@ -115,7 +146,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
         {/* Content Area */}
         <div className="flex-1 overflow-y-auto p-8">
-          {children}
+          {featureOff ? <FeatureDisabledNotice /> : children}
         </div>
       </main>
     </div>

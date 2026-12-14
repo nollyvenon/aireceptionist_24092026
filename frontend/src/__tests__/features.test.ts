@@ -1,4 +1,4 @@
-import { isFeatureEnabled } from '@/lib/features'
+import { FEATURE_ROUTES, featureForPath, isFeatureEnabled } from '@/lib/features'
 
 describe('isFeatureEnabled', () => {
   const originalEnv = process.env
@@ -36,5 +36,41 @@ describe('isFeatureEnabled', () => {
     expect(() => isFeatureEnabled('unknownFeature' as never)).toThrow(
       'Unknown feature flag: unknownFeature',
     )
+  })
+})
+
+describe('featureForPath', () => {
+  it.each([
+    ['/dashboard/knowledge-base', 'knowledgeBase'],
+    ['/dashboard/automations', 'automations'],
+    ['/dashboard/analytics', 'analytics'],
+    ['/dashboard/companies', 'crm'],
+    ['/dashboard/leads', 'crm'],
+    ['/dashboard/pipeline', 'crm'],
+    ['/dashboard/tasks', 'crm'],
+    ['/dashboard/inbox', 'messaging'],
+    ['/dashboard/campaigns', 'messaging'],
+    ['/dashboard/campaigns/templates', 'messaging'],
+    ['/dashboard/inbox/conversation-123', 'messaging'],
+  ] as const)('gates %s behind %s', (pathname, feature) => {
+    expect(featureForPath(pathname)).toBe(feature)
+  })
+
+  it.each([
+    '/dashboard',
+    '/dashboard/contacts',
+    '/dashboard/contacts/42',
+    '/dashboard/calls',
+    '/dashboard/settings/providers',
+    '/dashboard/leadership',
+    '/auth/login',
+  ])('leaves %s available', pathname => {
+    expect(featureForPath(pathname)).toBeNull()
+  })
+
+  it('maps every flagged route exactly once', () => {
+    const prefixes = FEATURE_ROUTES.map(route => route.prefix)
+    expect(new Set(prefixes).size).toBe(prefixes.length)
+    expect(prefixes.every(prefix => prefix.startsWith('/dashboard/'))).toBe(true)
   })
 })

@@ -28,3 +28,28 @@ export function isFeatureEnabled(feature: FeatureKey): boolean {
     }
   }
 }
+
+/**
+ * Dashboard routes that belong to a feature flag. A route under one of these
+ * prefixes is shown only while its flag is on; otherwise the dashboard shows a
+ * "not enabled" notice instead of the page and its API calls are not made.
+ */
+export const FEATURE_ROUTES: readonly { prefix: string; feature: FeatureKey }[] = [
+  { prefix: '/dashboard/knowledge-base', feature: 'knowledgeBase' },
+  { prefix: '/dashboard/automations', feature: 'automations' },
+  { prefix: '/dashboard/analytics', feature: 'analytics' },
+  { prefix: '/dashboard/companies', feature: 'crm' },
+  { prefix: '/dashboard/leads', feature: 'crm' },
+  { prefix: '/dashboard/pipeline', feature: 'crm' },
+  { prefix: '/dashboard/tasks', feature: 'crm' },
+  { prefix: '/dashboard/inbox', feature: 'messaging' },
+  { prefix: '/dashboard/campaigns', feature: 'messaging' },
+]
+
+/** Returns the feature that gates a pathname, or null when the route is always available. */
+export function featureForPath(pathname: string): FeatureKey | null {
+  const match = FEATURE_ROUTES.find(
+    route => pathname === route.prefix || pathname.startsWith(`${route.prefix}/`),
+  )
+  return match ? match.feature : null
+}
