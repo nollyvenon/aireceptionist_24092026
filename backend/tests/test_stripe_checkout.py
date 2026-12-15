@@ -285,7 +285,7 @@ def test_choosing_the_current_plan_again_is_refused(client: TestClient, seed: Se
     assert stripe_calls["modified"] == []
 
 
-def test_any_member_can_start_checkout(client: TestClient, seed: Seed, stripe_calls) -> None:
+def test_only_the_owner_can_start_checkout(client: TestClient, seed: Seed, stripe_calls) -> None:
     owner = _connected_owner(client, seed, "acme-checkout-members")
     tenant_id = owner["tenant_id"]
     members = {
@@ -295,7 +295,7 @@ def test_any_member_can_start_checkout(client: TestClient, seed: Seed, stripe_ca
 
     for role, token in members.items():
         response = client.post("/api/v1/billing/checkout", json={"plan": "business"}, headers=Seed.headers(token))
-        assert response.status_code == 200, role
+        assert response.status_code == 403, role
 
 
 def test_checkout_requires_sign_in(client: TestClient) -> None:

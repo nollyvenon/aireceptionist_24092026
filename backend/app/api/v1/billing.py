@@ -214,7 +214,7 @@ async def set_plan_price(
 @router.post("/checkout")
 async def start_checkout(
     data: CheckoutRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(*BILLING_ADMIN_ROLES)),
     tenant_id: UUID = Depends(get_current_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):

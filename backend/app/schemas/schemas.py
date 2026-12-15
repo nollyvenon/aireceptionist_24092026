@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from typing import Any, Optional, List, Dict
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID
 
 
@@ -193,6 +193,13 @@ class ContactListResponse(BaseModel):
 
 # ==================== Appointment Schemas ====================
 
+def _as_naive_utc(value: Optional[datetime]) -> Optional[datetime]:
+    """Appointment columns store naive UTC. A time sent with an offset (for example ...Z) is converted to UTC first."""
+    if value is None or value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
 class AppointmentCreate(BaseModel):
     contact_id: UUID
     title: str
@@ -202,6 +209,11 @@ class AppointmentCreate(BaseModel):
     description: Optional[str] = None
     assigned_to: Optional[str] = None
 
+    @field_validator("start_time", "end_time")
+    @classmethod
+    def _store_as_naive_utc(cls, value: datetime) -> datetime:
+        return _as_naive_utc(value)
+
 
 class AppointmentUpdate(BaseModel):
     title: Optional[str] = None
@@ -209,6 +221,11 @@ class AppointmentUpdate(BaseModel):
     end_time: Optional[datetime] = None
     status: Optional[str] = None
     description: Optional[str] = None
+
+    @field_validator("start_time", "end_time")
+    @classmethod
+    def _store_as_naive_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
+        return _as_naive_utc(value)
 
 
 class AppointmentResponse(BaseModel):

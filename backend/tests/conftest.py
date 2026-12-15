@@ -16,7 +16,13 @@ import sys
 from pathlib import Path
 from typing import Iterator
 
+import asyncio
+
 import pytest
+
+# psycopg's async driver cannot run on Windows' default Proactor event loop.
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
