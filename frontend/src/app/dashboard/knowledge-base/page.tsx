@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import api, { errorDetail } from '@/lib/api'
+import { canDelete, canWrite } from '@/lib/roles'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 interface KnowledgeBaseDoc {
   id: string
@@ -52,6 +54,7 @@ const formatDate = (value: string): string => {
 }
 
 export default function KnowledgeBasePage() {
+  const { role } = useCurrentUser()
   const [docs, setDocs] = useState<KnowledgeBaseDoc[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -232,6 +235,7 @@ export default function KnowledgeBasePage() {
         <h1 className="text-3xl font-bold text-gray-900">Knowledge Base</h1>
       </div>
 
+      {canWrite(role) && (
       <Card className="bg-white mb-6">
         <CardHeader>
           <CardTitle>Upload a document</CardTitle>
@@ -337,6 +341,7 @@ export default function KnowledgeBasePage() {
           </form>
         </CardContent>
       </Card>
+      )}
 
       <Card className="bg-white">
         <CardHeader>
@@ -386,6 +391,7 @@ export default function KnowledgeBasePage() {
                         <td className="py-3">{doc.is_indexed ? 'Yes' : 'Pending'}</td>
                         <td className="py-3">{formatDate(doc.created_at)}</td>
                         <td className="py-3">
+                          {canDelete(role) && (
                           <Button
                             variant="outline"
                             onClick={() => {
@@ -395,6 +401,7 @@ export default function KnowledgeBasePage() {
                           >
                             Delete
                           </Button>
+                          )}
                         </td>
                       </tr>
                     ))}

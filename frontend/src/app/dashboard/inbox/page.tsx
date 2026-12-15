@@ -4,6 +4,8 @@ import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
+import { canWrite } from '@/lib/roles'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 type Conversation = {
   id: string
@@ -37,6 +39,7 @@ const DIRECTION_LABEL: Record<Message['direction'], string> = {
 }
 
 export default function InboxPage() {
+  const { role } = useCurrentUser()
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [thread, setThread] = useState<Thread | null>(null)
@@ -180,6 +183,7 @@ export default function InboxPage() {
           {message && <p role="status" className="text-sm text-green-700">{message}</p>}
           {thread && (
             <>
+              {canWrite(role) && (
               <div className="flex gap-2">
                 {thread.status === 'open' ? (
                   <Button variant="outline" onClick={() => setStatus('closed')}>Close conversation</Button>
@@ -187,6 +191,7 @@ export default function InboxPage() {
                   <Button variant="outline" onClick={() => setStatus('open')}>Reopen conversation</Button>
                 )}
               </div>
+              )}
               <ol className="space-y-2" aria-label="Messages">
                 {thread.messages.map((item) => (
                   <li key={item.id} className="rounded border p-2">
@@ -198,7 +203,7 @@ export default function InboxPage() {
                   </li>
                 ))}
               </ol>
-              <form onSubmit={sendReply} className="space-y-2">
+              {canWrite(role) && <form onSubmit={sendReply} className="space-y-2">
                 <label htmlFor="reply" className="text-sm font-medium">Reply</label>
                 <textarea
                   id="reply"
@@ -209,8 +214,8 @@ export default function InboxPage() {
                   onChange={(e) => setReply(e.target.value)}
                 />
                 <Button type="submit" disabled={!reply.trim() || thread.status !== 'open'}>Send reply</Button>
-              </form>
-              <form onSubmit={addNote} className="space-y-2">
+              </form>}
+              {canWrite(role) && <form onSubmit={addNote} className="space-y-2">
                 <label htmlFor="note" className="text-sm font-medium">Internal note (never sent)</label>
                 <textarea
                   id="note"
@@ -220,7 +225,7 @@ export default function InboxPage() {
                   onChange={(e) => setNote(e.target.value)}
                 />
                 <Button type="submit" variant="outline" disabled={!note.trim()}>Add note</Button>
-              </form>
+              </form>}
             </>
           )}
         </CardContent>

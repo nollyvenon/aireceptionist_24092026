@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
+import { canWrite } from '@/lib/roles'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 const STATUSES = ['new', 'contacted', 'qualified', 'unqualified', 'junk'] as const
 
@@ -25,6 +27,7 @@ type Lead = {
 const EMPTY_FORM = { first_name: '', email: '', phone: '', company_name: '', source: '' }
 
 export default function LeadsPage() {
+  const { role } = useCurrentUser()
   const [leads, setLeads] = useState<Lead[]>([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [message, setMessage] = useState('')
@@ -83,40 +86,42 @@ export default function LeadsPage() {
     <div className="space-y-6">
       <h1 className="text-3xl font-bold text-gray-900">Leads</h1>
 
-      <Card className="bg-white">
-        <CardHeader>
-          <CardTitle>Add a lead</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={create} className="grid gap-3 md:grid-cols-3">
-            <div className="space-y-2">
-              <Label htmlFor="lead-first-name">First name</Label>
-              <Input id="lead-first-name" value={form.first_name} onChange={update('first_name')} required />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lead-email">Email</Label>
-              <Input id="lead-email" type="email" value={form.email} onChange={update('email')} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lead-phone">Phone</Label>
-              <Input id="lead-phone" value={form.phone} onChange={update('phone')} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lead-company">Company</Label>
-              <Input id="lead-company" value={form.company_name} onChange={update('company_name')} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lead-source">Source</Label>
-              <Input id="lead-source" value={form.source} onChange={update('source')} placeholder="referral, website_form, ..." />
-            </div>
-            <div className="flex items-end">
-              <Button type="submit">Save lead</Button>
-            </div>
-          </form>
-          {message && <p role="status" className="mt-3 text-sm text-gray-700">{message}</p>}
-          {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-        </CardContent>
-      </Card>
+      {canWrite(role) && (
+        <Card className="bg-white">
+          <CardHeader>
+            <CardTitle>Add a lead</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={create} className="grid gap-3 md:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="lead-first-name">First name</Label>
+                <Input id="lead-first-name" value={form.first_name} onChange={update('first_name')} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="lead-email">Email</Label>
+                <Input id="lead-email" type="email" value={form.email} onChange={update('email')} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="lead-phone">Phone</Label>
+                <Input id="lead-phone" value={form.phone} onChange={update('phone')} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="lead-company">Company</Label>
+                <Input id="lead-company" value={form.company_name} onChange={update('company_name')} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="lead-source">Source</Label>
+                <Input id="lead-source" value={form.source} onChange={update('source')} placeholder="referral, website_form, ..." />
+              </div>
+              <div className="flex items-end">
+                <Button type="submit">Save lead</Button>
+              </div>
+            </form>
+            {message && <p role="status" className="mt-3 text-sm text-gray-700">{message}</p>}
+            {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="bg-white">
         <CardHeader>
@@ -142,6 +147,8 @@ export default function LeadsPage() {
                   <div className="flex items-center gap-3">
                     {lead.status === 'converted' ? (
                       <span className="text-sm text-green-700">Converted</span>
+                    ) : !canWrite(role) ? (
+                      <span className="text-sm text-gray-600">{lead.status}</span>
                     ) : (
                       <>
                         <Label htmlFor={`status-${lead.id}`} className="sr-only">

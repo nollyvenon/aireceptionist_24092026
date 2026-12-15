@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
+import { canDelete, canWrite } from '@/lib/roles'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 type Trigger = 'call_ended' | 'appointment_created' | 'lead_created' | 'contact_created'
 type ActionType = 'send_sms' | 'create_task' | 'add_note_to_contact'
@@ -78,6 +80,7 @@ function formFor(automation: Automation): FormState {
 }
 
 export default function AutomationsPage() {
+  const { role } = useCurrentUser()
   const [automations, setAutomations] = useState<Automation[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -184,6 +187,7 @@ export default function AutomationsPage() {
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
+      {canWrite(role) && (
       <Card className="bg-white">
         <CardHeader>
           <CardTitle>{editingId ? 'Edit automation' : 'New automation'}</CardTitle>
@@ -261,6 +265,7 @@ export default function AutomationsPage() {
           {formError && <p role="alert" className="mt-3 text-sm text-red-600">{formError}</p>}
         </CardContent>
       </Card>
+      )}
 
       <Card className="bg-white">
         <CardHeader>
@@ -283,6 +288,7 @@ export default function AutomationsPage() {
                     <p className="text-xs text-gray-500">Ran {automation.executions} times</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {canWrite(role) && (
                     <Button
                       type="button"
                       variant="outline"
@@ -294,13 +300,16 @@ export default function AutomationsPage() {
                     >
                       {automation.is_active ? 'Enabled' : 'Disabled'}
                     </Button>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => startEdit(automation)}>
-                      Edit {automation.name}
-                    </Button>
+                    )}
+                    {canWrite(role) && (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => startEdit(automation)}>
+                        Edit {automation.name}
+                      </Button>
+                    )}
                     <Button type="button" variant="ghost" size="sm" onClick={() => showRuns(automation)}>
                       Run history for {automation.name}
                     </Button>
-                    {pendingDeleteId === automation.id ? (
+                    {!canDelete(role) ? null : pendingDeleteId === automation.id ? (
                       <span className="flex items-center gap-2 text-sm">
                         <span>Delete this automation?</span>
                         <Button type="button" size="sm" onClick={() => remove(automation.id)}>Confirm delete</Button>

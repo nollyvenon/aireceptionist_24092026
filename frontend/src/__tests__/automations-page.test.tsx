@@ -12,7 +12,7 @@ jest.mock('@/lib/api', () => {
     __esModule: true,
     ...actual,
     default: {
-      get: (...args: unknown[]) => mockGet(...args),
+      get: (...args: unknown[]) => (args[0] === '/v1/auth/me' ? Promise.resolve({ data: { role: 'tenant_owner' } }) : mockGet(...args)),
       post: (...args: unknown[]) => mockPost(...args),
       patch: (...args: unknown[]) => mockPatch(...args),
       delete: (...args: unknown[]) => mockDelete(...args),

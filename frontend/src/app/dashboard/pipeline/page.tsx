@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
+import { canWrite } from '@/lib/roles'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 type Stage = { key: string; name: string; probability: number }
 type Pipeline = { id: string; name: string; stages: Stage[] }
@@ -29,6 +31,7 @@ type Forecast = {
 }
 
 export default function PipelinePage() {
+  const { role } = useCurrentUser()
   const [pipelines, setPipelines] = useState<Pipeline[]>([])
   const [pipelineId, setPipelineId] = useState('')
   const [deals, setDeals] = useState<Deal[]>([])
@@ -127,7 +130,7 @@ export default function PipelinePage() {
         <Card className="bg-white">
           <CardContent className="space-y-4 pt-6">
             <p className="text-gray-700">Create a sales pipeline to start tracking deals.</p>
-            <Button onClick={createDefaultPipeline}>Create sales pipeline</Button>
+            {canWrite(role) && <Button onClick={createDefaultPipeline}>Create sales pipeline</Button>}
             {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           </CardContent>
         </Card>
@@ -182,6 +185,7 @@ export default function PipelinePage() {
         </Card>
       )}
 
+      {canWrite(role) && (
       <Card className="bg-white">
         <CardHeader>
           <CardTitle>Add a deal</CardTitle>
@@ -202,6 +206,7 @@ export default function PipelinePage() {
           {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
         </CardContent>
       </Card>
+      )}
 
       <div className="grid gap-4 md:grid-cols-4">
         {(pipeline?.stages ?? []).map((stage) => {
@@ -223,6 +228,7 @@ export default function PipelinePage() {
                       id={`move-${deal.id}`}
                       className="mt-1 w-full rounded border px-2 py-1 text-sm"
                       value={deal.stage_key}
+                      disabled={!canWrite(role)}
                       onChange={(e) => moveDeal(deal.id, e.target.value)}
                     >
                       {(pipeline?.stages ?? []).map((s) => (
@@ -231,6 +237,7 @@ export default function PipelinePage() {
                         </option>
                       ))}
                     </select>
+                    {canWrite(role) && (
                     <div className="mt-2 flex gap-2">
                       <Button type="button" variant="outline" onClick={() => close(deal.id, 'won')}>
                         Won
@@ -239,6 +246,7 @@ export default function PipelinePage() {
                         Lost
                       </Button>
                     </div>
+                    )}
                   </li>
                 ))}
               </ul>

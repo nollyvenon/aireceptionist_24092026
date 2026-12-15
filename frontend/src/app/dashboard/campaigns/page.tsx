@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
+import { canWrite } from '@/lib/roles'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 type Channel = 'sms' | 'email' | 'whatsapp'
 
@@ -77,6 +79,7 @@ function buildCampaignBody(form: typeof EMPTY_FORM): Record<string, unknown> {
 }
 
 export default function CampaignsPage() {
+  const { role } = useCurrentUser()
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [templates, setTemplates] = useState<Template[]>([])
   const [form, setForm] = useState(EMPTY_FORM)
@@ -213,6 +216,7 @@ export default function CampaignsPage() {
   return (
     <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
       <div className="space-y-6">
+        {canWrite(role) && (
         <Card>
           <CardHeader>
             <CardTitle>New campaign</CardTitle>
@@ -337,7 +341,9 @@ export default function CampaignsPage() {
             </form>
           </CardContent>
         </Card>
+        )}
 
+        {canWrite(role) && (
         <Card>
           <CardHeader>
             <CardTitle>Writing help</CardTitle>
@@ -366,6 +372,7 @@ export default function CampaignsPage() {
             </Button>
           </CardContent>
         </Card>
+        )}
       </div>
 
       <div className="space-y-6">
@@ -399,19 +406,19 @@ export default function CampaignsPage() {
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    {campaign.status === 'draft' && (
+                    {canWrite(role) && campaign.status === 'draft' && (
                       <>
                         <Button variant="outline" onClick={() => preview(campaign.id)}>Preview audience</Button>
                         <Button onClick={() => act(campaign.id, 'schedule', 'Campaign scheduled.')}>Schedule</Button>
                       </>
                     )}
-                    {['scheduled', 'running'].includes(campaign.status) && (
+                    {canWrite(role) && ['scheduled', 'running'].includes(campaign.status) && (
                       <Button variant="outline" onClick={() => act(campaign.id, 'pause', 'Campaign paused.')}>Pause</Button>
                     )}
-                    {campaign.status === 'paused' && (
+                    {canWrite(role) && campaign.status === 'paused' && (
                       <Button variant="outline" onClick={() => act(campaign.id, 'resume', 'Campaign resumed.')}>Resume</Button>
                     )}
-                    {['draft', 'scheduled', 'running', 'paused'].includes(campaign.status) && (
+                    {canWrite(role) && ['draft', 'scheduled', 'running', 'paused'].includes(campaign.status) && (
                       <Button variant="outline" onClick={() => act(campaign.id, 'cancel', 'Campaign cancelled.')}>Cancel</Button>
                     )}
                   </div>

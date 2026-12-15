@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import api, { errorDetail } from '@/lib/api'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
+import { canAdministerBilling, canConfigure } from '@/lib/roles'
 import GoogleSignInSetup from './google-sign-in-setup'
 
 type WorkspaceProfile = { name: string; email: string; phone: string | null; timezone: string }
@@ -22,6 +24,7 @@ const TIMEZONES: { value: string; label: string }[] = [
 ]
 
 export default function SettingsPage() {
+  const { role } = useCurrentUser()
   const [formData, setFormData] = useState({
     companyName: '',
     email: '',
@@ -55,7 +58,7 @@ export default function SettingsPage() {
 
   const [plan, setPlan] = useState<string>('starter')
   const [prices, setPrices] = useState<PlanPrice[]>([])
-  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
+  const isPlatformAdmin = role === 'super_admin'
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({})
   const [priceMessage, setPriceMessage] = useState('')
   const [priceError, setPriceError] = useState('')
@@ -80,10 +83,6 @@ export default function SettingsPage() {
       setBillingError('Checkout was cancelled. Your plan has not changed.')
     }
     loadBilling()
-    api
-      .get<{ role: string }>('/v1/auth/me')
-      .then(({ data }) => setIsPlatformAdmin(data.role === 'super_admin'))
-      .catch(() => setIsPlatformAdmin(false))
   }, [loadBilling])
 
   const choosePlan = async (target: string) => {
@@ -228,6 +227,8 @@ export default function SettingsPage() {
               <CardTitle>Company Information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              {/* Disabling the fieldset makes every field read-only for roles that cannot configure the workspace. */}
+              <fieldset disabled={!canConfigure(role)} className="space-y-4 min-w-0">
               <div className="space-y-2">
                 <Label htmlFor="companyName">Company Name</Label>
                 <Input
@@ -275,15 +276,18 @@ export default function SettingsPage() {
                   ))}
                 </select>
               </div>
+              </fieldset>
               {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
               {message && <p role="status" className="text-sm text-green-700">{message}</p>}
-              <Button
-                onClick={handleSave}
-                disabled={!loaded || saving}
-                className="bg-blue-600 hover:bg-blue-700"
-              >
-                {saving ? 'Saving...' : 'Save Changes'}
-              </Button>
+              {canConfigure(role) && (
+                <Button
+                  onClick={handleSave}
+                  disabled={!loaded || saving}
+                  className="bg-blue-600 hover:bg-blue-700"
+                >
+                  {saving ? 'Saving...' : 'Save Changes'}
+                </Button>
+              )}
             </CardContent>
           </Card>
 
@@ -293,7 +297,7 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent>
               <p className="text-gray-500 mb-4">Manage your phone numbers connected to VoiceDesk</p>
-              {!showPhoneForm ? (
+              {canConfigure(role) && (!showPhoneForm ? (
                 <Button onClick={() => setShowPhoneForm(true)} className="bg-blue-600 hover:bg-blue-700">
                   + Add Phone Number
                 </Button>
@@ -328,7 +332,7 @@ export default function SettingsPage() {
                     </Button>
                   </div>
                 </form>
-              )}
+              ))}
               {phoneMessage && <p role="status" className="text-sm text-green-700 mt-3">{phoneMessage}</p>}
               {phoneError && <p role="alert" className="text-sm text-red-600 mt-3">{phoneError}</p>}
             </CardContent>
@@ -350,7 +354,7 @@ export default function SettingsPage() {
                 {paidPlans.length === 0 && (
                   <p className="text-sm text-gray-500">Paid plans are not available yet.</p>
                 )}
-                {paidPlans.map(p => (
+                {canAdministerBilling(role) && paidPlans.map(p => (
                   <Button
                     key={p.plan}
                     variant="outline"
@@ -368,7 +372,7 @@ export default function SettingsPage() {
                 <Button variant="outline" className="w-full" disabled={busyPlan !== null} onClick={openInvoices}>
                   {busyPlan === 'portal' ? 'Opening billing...' : 'View Invoices'}
                 </Button>
-                {(plan === 'professional' || plan === 'business') && (
+                {canAdministerBilling(role) && (plan === 'professional' || plan === 'business') && (
                   <Button
                     variant="outline"
                     className="w-full text-red-700"

@@ -138,11 +138,11 @@ it('shows the server message when a phone number is refused', async () => {
 })
 
 it('reports when the saved details cannot be loaded and keeps saving disabled', async () => {
-  mockGet.mockImplementation((url: string) =>
-    url === '/v1/billing/subscription'
-      ? Promise.resolve({ data: { plan: 'starter' } })
-      : Promise.reject({ response: { data: {} } })
-  )
+  mockGet.mockImplementation((url: string) => {
+    if (url === '/v1/billing/subscription') return Promise.resolve({ data: { plan: 'starter' } })
+    if (url === '/v1/auth/me') return Promise.resolve({ data: { role: 'tenant_owner' } })
+    return Promise.reject({ response: { data: {} } })
+  })
   render(<SettingsPage />)
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your company details.')
@@ -268,4 +268,51 @@ it('hides the price editor from everyone else', async () => {
   await screen.findByRole('button', { name: 'Choose Professional · $99.00/mo' })
 
   expect(screen.queryByText(/Plan Prices \(platform administrator\)/)).not.toBeInTheDocument()
+})
+
+describe('settings role gating', () => {
+  it('makes the company details read-only and hides save and phone changes from a viewer', async () => {
+    mockGet.mockImplementation(routeGet({ '/v1/auth/me': { role: 'viewer' } }))
+    render(<SettingsPage />)
+
+    await waitFor(() => expect(screen.getByLabelText('Company Name')).toBeDisabled())
+    expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Add Phone Number' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel Subscription' })).not.toBeInTheDocument()
+  })
+
+  it('does not let a receptionist change the workspace or cancel the subscription', async () => {
+    mockGet.mockImplementation(routeGet({ '/v1/auth/me': { role: 'receptionist' }, '/v1/billing/subscription': { plan: 'professional' } }))
+    render(<SettingsPage />)
+
+    await waitFor(() => expect(screen.getByLabelText('Company Name')).toBeDisabled())
+    expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Add Phone Number' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel Subscription' })).not.toBeInTheDocument()
+  })
+
+  it('lets a manager save settings and add a phone number but not cancel the subscription', async () => {
+    mockGet.mockImplementation(routeGet({ '/v1/auth/me': { role: 'manager' }, '/v1/billing/subscription': { plan: 'professional' } }))
+    render(<SettingsPage />)
+
+    expect(await screen.findByRole('button', { name: 'Save Changes' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Company Name')).toBeEnabled()
+    expect(screen.getByRole('button', { name: '+ Add Phone Number' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel Subscription' })).not.toBeInTheDocument()
+  })
+
+  it('lets the owner cancel a paid subscription', async () => {
+    mockGet.mockImplementation(routeGet({ '/v1/billing/subscription': { plan: 'professional' } }))
+    render(<SettingsPage />)
+
+    expect(await screen.findByRole('button', { name: 'Cancel Subscription' })).toBeInTheDocument()
+  })
+})
+
+it('hides the plan choices from a manager, who cannot change the plan', async () => {
+  mockGet.mockImplementation(routeGet({ '/v1/auth/me': { role: 'manager' } }))
+  render(<SettingsPage />)
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save Changes' })).toBeInTheDocument())
+  expect(screen.queryByRole('button', { name: 'Choose Professional · $99.00/mo' })).not.toBeInTheDocument()
 })

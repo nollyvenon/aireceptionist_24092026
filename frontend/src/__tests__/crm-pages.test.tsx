@@ -1,3 +1,4 @@
+import { renderPage } from './test-utils'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import CompaniesPage from '@/app/dashboard/companies/page'
 import LeadsPage from '@/app/dashboard/leads/page'
@@ -21,7 +22,7 @@ jest.mock('@/lib/api', () => {
     __esModule: true,
     ...actual,
     default: {
-      get: (...args: unknown[]) => mockGet(...args),
+      get: (...args: unknown[]) => (args[0] === '/v1/auth/me' ? Promise.resolve({ data: { role: 'tenant_owner' } }) : mockGet(...args)),
       post: (...args: unknown[]) => mockPost(...args),
       patch: (...args: unknown[]) => mockPatch(...args),
     },
@@ -41,7 +42,7 @@ describe('companies page', () => {
   it('lists companies, searches them and adds a new one', async () => {
     mockGet.mockResolvedValue({ data: { items: [{ id: 'k1', name: 'Globex', industry: null, website: null }] } })
     mockPost.mockResolvedValue({ data: {} })
-    render(<CompaniesPage />)
+    await renderPage(<CompaniesPage />)
 
     expect(await screen.findByText('Globex')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Search companies'), { target: { value: 'glo' } })
@@ -60,7 +61,7 @@ describe('companies page', () => {
   it('shows the server reason when a company cannot be saved', async () => {
     mockGet.mockResolvedValue({ data: { items: [] } })
     mockPost.mockImplementation(() => rejectWith('Not enough permissions'))
-    render(<CompaniesPage />)
+    await renderPage(<CompaniesPage />)
 
     fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Initech' } })
     await act(async () => {
@@ -72,7 +73,7 @@ describe('companies page', () => {
 
   it('reports a failed load', async () => {
     mockGet.mockImplementation(() => rejectWith('Server is busy'))
-    render(<CompaniesPage />)
+    await renderPage(<CompaniesPage />)
 
     expect(await screen.findByText('Server is busy')).toBeInTheDocument()
   })
@@ -94,7 +95,7 @@ describe('leads page', () => {
   it('shows the score and why it was given, and changes status', async () => {
     mockGet.mockResolvedValue({ data: { items: [lead] } })
     mockPatch.mockResolvedValue({ data: {} })
-    render(<LeadsPage />)
+    await renderPage(<LeadsPage />)
 
     expect(await screen.findByText('Score 55')).toBeInTheDocument()
     expect(screen.getByText(/Has an email address \(\+30\)/)).toBeInTheDocument()
@@ -105,7 +106,7 @@ describe('leads page', () => {
   it('creates a lead without blank optional fields', async () => {
     mockGet.mockResolvedValue({ data: { items: [] } })
     mockPost.mockResolvedValue({ data: {} })
-    render(<LeadsPage />)
+    await renderPage(<LeadsPage />)
 
     fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Grace' } })
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'grace@example.com' } })
@@ -120,7 +121,7 @@ describe('leads page', () => {
   it('converts a lead into a contact and marks it converted', async () => {
     mockGet.mockResolvedValue({ data: { items: [lead] } })
     mockPost.mockResolvedValue({ data: {} })
-    render(<LeadsPage />)
+    await renderPage(<LeadsPage />)
 
     await screen.findByText('Score 55')
     await act(async () => {
@@ -134,7 +135,7 @@ describe('leads page', () => {
   it('reports a refused status change', async () => {
     mockGet.mockResolvedValue({ data: { items: [lead] } })
     mockPatch.mockImplementation(() => rejectWith('A converted lead keeps its status'))
-    render(<LeadsPage />)
+    await renderPage(<LeadsPage />)
 
     await screen.findByText('Score 55')
     fireEvent.change(screen.getByLabelText('Status for Ada'), { target: { value: 'junk' } })
@@ -144,7 +145,7 @@ describe('leads page', () => {
 
   it('shows an empty state', async () => {
     mockGet.mockResolvedValue({ data: { items: [] } })
-    render(<LeadsPage />)
+    await renderPage(<LeadsPage />)
 
     expect(await screen.findByText('No leads yet')).toBeInTheDocument()
   })
@@ -181,7 +182,7 @@ describe('pipeline page', () => {
 
   it('shows the forecast and the deals in their stages', async () => {
     serve([pipeline])
-    render(<PipelinePage />)
+    await renderPage(<PipelinePage />)
 
     expect(await screen.findByText('Pro plan')).toBeInTheDocument()
     expect(screen.getByText('Forecast (USD)')).toBeInTheDocument()
@@ -195,7 +196,7 @@ describe('pipeline page', () => {
       Promise.resolve({ data: url === '/v1/pipelines' ? [] : { items: [], currency: 'USD' } })
     )
     mockPost.mockResolvedValue({ data: pipeline })
-    render(<PipelinePage />)
+    await renderPage(<PipelinePage />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Create sales pipeline' }))
 
@@ -206,7 +207,7 @@ describe('pipeline page', () => {
   it('adds a deal with an optional amount', async () => {
     serve([pipeline], [])
     mockPost.mockResolvedValue({ data: {} })
-    render(<PipelinePage />)
+    await renderPage(<PipelinePage />)
 
     await screen.findByText('Forecast (USD)')
     fireEvent.change(screen.getByLabelText('Deal name'), { target: { value: 'Starter' } })
@@ -221,7 +222,7 @@ describe('pipeline page', () => {
   it('moves a deal to another stage', async () => {
     serve([pipeline])
     mockPost.mockResolvedValue({ data: {} })
-    render(<PipelinePage />)
+    await renderPage(<PipelinePage />)
 
     await screen.findByText('Pro plan')
     fireEvent.change(screen.getByLabelText('Move Pro plan'), { target: { value: 'proposal' } })
@@ -232,7 +233,7 @@ describe('pipeline page', () => {
   it('marks a deal won', async () => {
     serve([pipeline])
     mockPost.mockResolvedValue({ data: {} })
-    render(<PipelinePage />)
+    await renderPage(<PipelinePage />)
 
     await screen.findByText('Pro plan')
     await act(async () => {
@@ -246,7 +247,7 @@ describe('pipeline page', () => {
     serve([pipeline])
     mockPost.mockResolvedValue({ data: {} })
     const prompt = jest.spyOn(window, 'prompt').mockReturnValueOnce('   ').mockReturnValueOnce('Budget')
-    render(<PipelinePage />)
+    await renderPage(<PipelinePage />)
 
     await screen.findByText('Pro plan')
     await act(async () => {
@@ -267,7 +268,7 @@ describe('pipeline page', () => {
       if (url === '/v1/deals') return Promise.resolve({ data: { items: [] } })
       return rejectWith('This pipeline has deals in several currencies (EUR, USD). Pass ?currency=')
     })
-    render(<PipelinePage />)
+    await renderPage(<PipelinePage />)
 
     expect(await screen.findByText(/several currencies/)).toBeInTheDocument()
   })
@@ -279,7 +280,7 @@ describe('tasks page', () => {
       data: { items: [{ id: 't1', title: 'Send proposal', due_at: null, status: 'open' }] },
     })
     mockPost.mockResolvedValue({ data: {} })
-    render(<TasksPage />)
+    await renderPage(<TasksPage />)
 
     expect(await screen.findByText('Send proposal')).toBeInTheDocument()
     expect(screen.getByText('No due date')).toBeInTheDocument()
@@ -292,7 +293,7 @@ describe('tasks page', () => {
   it('creates a task with a due time converted to an ISO timestamp', async () => {
     mockGet.mockResolvedValue({ data: { items: [] } })
     mockPost.mockResolvedValue({ data: {} })
-    render(<TasksPage />)
+    await renderPage(<TasksPage />)
 
     await screen.findByText('No open tasks')
     fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'Call back' } })
@@ -309,7 +310,7 @@ describe('tasks page', () => {
   it('reports a failed completion', async () => {
     mockGet.mockResolvedValue({ data: { items: [{ id: 't1', title: 'Send', due_at: '2027-01-01T10:00:00', status: 'open' }] } })
     mockPost.mockImplementation(() => rejectWith('Task is already complete'))
-    render(<TasksPage />)
+    await renderPage(<TasksPage />)
 
     await screen.findByText('Send')
     await act(async () => {
@@ -333,7 +334,7 @@ describe('customer page', () => {
 
   it('shows the whole relationship for one contact', async () => {
     mockGet.mockResolvedValue({ data: view })
-    render(<CustomerPage />)
+    await renderPage(<CustomerPage />)
 
     expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument()
     expect(mockGet).toHaveBeenCalledWith('/v1/contacts/c1/360')
@@ -347,7 +348,7 @@ describe('customer page', () => {
   it('saves a note against the contact and reloads the timeline', async () => {
     mockGet.mockResolvedValue({ data: view })
     mockPost.mockResolvedValue({ data: {} })
-    render(<CustomerPage />)
+    await renderPage(<CustomerPage />)
 
     await screen.findByRole('heading', { name: 'Ada Lovelace' })
     fireEvent.change(screen.getByLabelText('Add a note'), { target: { value: 'Asked for a quote' } })
@@ -361,7 +362,7 @@ describe('customer page', () => {
 
   it('explains when the customer cannot be loaded', async () => {
     mockGet.mockImplementation(() => rejectWith('Not found'))
-    render(<CustomerPage />)
+    await renderPage(<CustomerPage />)
 
     expect(await screen.findByText('Not found')).toBeInTheDocument()
   })
@@ -370,7 +371,7 @@ describe('customer page', () => {
     mockGet.mockResolvedValue({
       data: { ...view, company: null, deals: [], open_tasks: [], activities: [], appointments: [], calls: [] },
     })
-    render(<CustomerPage />)
+    await renderPage(<CustomerPage />)
 
     expect(await screen.findByText('No deals')).toBeInTheDocument()
     expect(screen.getByText('Nothing recorded yet')).toBeInTheDocument()
@@ -378,9 +379,9 @@ describe('customer page', () => {
     expect(screen.getByText('Company: —')).toBeInTheDocument()
   })
 
-  it('falls back to a loading message while the request is pending', () => {
+  it('falls back to a loading message while the request is pending', async () => {
     mockGet.mockReturnValue(new Promise(() => {}))
-    render(<CustomerPage />)
+    await renderPage(<CustomerPage />)
 
     expect(screen.getByText('Loading customer...')).toBeInTheDocument()
   })

@@ -6,10 +6,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
+import { canWrite } from '@/lib/roles'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 type Company = { id: string; name: string; industry: string | null; website: string | null }
 
 export default function CompaniesPage() {
+  const { role } = useCurrentUser()
   const [companies, setCompanies] = useState<Company[]>([])
   const [search, setSearch] = useState('')
   const [name, setName] = useState('')
@@ -43,22 +46,24 @@ export default function CompaniesPage() {
     <div className="space-y-6">
       <h1 className="text-3xl font-bold text-gray-900">Companies</h1>
 
-      <Card className="bg-white">
-        <CardHeader>
-          <CardTitle>Add a company</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={create} className="flex flex-wrap items-end gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="company-name">Company name</Label>
-              <Input id="company-name" value={name} onChange={(e) => setName(e.target.value)} required />
-            </div>
-            <Button type="submit">Save company</Button>
-          </form>
-          {message && <p role="status" className="mt-3 text-sm text-gray-700">{message}</p>}
-          {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-        </CardContent>
-      </Card>
+      {canWrite(role) && (
+        <Card className="bg-white">
+          <CardHeader>
+            <CardTitle>Add a company</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={create} className="flex flex-wrap items-end gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="company-name">Company name</Label>
+                <Input id="company-name" value={name} onChange={(e) => setName(e.target.value)} required />
+              </div>
+              <Button type="submit">Save company</Button>
+            </form>
+            {message && <p role="status" className="mt-3 text-sm text-gray-700">{message}</p>}
+            {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="bg-white">
         <CardHeader>

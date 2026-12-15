@@ -6,10 +6,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
+import { canWrite } from '@/lib/roles'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 type Task = { id: string; title: string; due_at: string | null; status: string }
 
 export default function TasksPage() {
+  const { role } = useCurrentUser()
   const [tasks, setTasks] = useState<Task[]>([])
   const [title, setTitle] = useState('')
   const [dueAt, setDueAt] = useState('')
@@ -53,25 +56,27 @@ export default function TasksPage() {
     <div className="space-y-6">
       <h1 className="text-3xl font-bold text-gray-900">Tasks</h1>
 
-      <Card className="bg-white">
-        <CardHeader>
-          <CardTitle>Add a task</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={create} className="flex flex-wrap items-end gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="task-title">Task</Label>
-              <Input id="task-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="task-due">Due</Label>
-              <Input id="task-due" type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
-            </div>
-            <Button type="submit">Add task</Button>
-          </form>
-          {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-        </CardContent>
-      </Card>
+      {canWrite(role) && (
+        <Card className="bg-white">
+          <CardHeader>
+            <CardTitle>Add a task</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={create} className="flex flex-wrap items-end gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="task-title">Task</Label>
+                <Input id="task-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="task-due">Due</Label>
+                <Input id="task-due" type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
+              </div>
+              <Button type="submit">Add task</Button>
+            </form>
+            {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="bg-white">
         <CardHeader>
@@ -90,9 +95,11 @@ export default function TasksPage() {
                       {task.due_at ? `Due ${new Date(task.due_at).toLocaleString()}` : 'No due date'}
                     </p>
                   </div>
-                  <Button type="button" variant="outline" onClick={() => complete(task.id)}>
-                    Complete
-                  </Button>
+                  {canWrite(role) && (
+                    <Button type="button" variant="outline" onClick={() => complete(task.id)}>
+                      Complete
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>

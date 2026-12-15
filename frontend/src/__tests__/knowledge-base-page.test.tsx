@@ -1,3 +1,4 @@
+import { renderPage } from './test-utils'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import KnowledgeBasePage from '@/app/dashboard/knowledge-base/page'
 
@@ -14,7 +15,7 @@ jest.mock('@/lib/api', () => {
     ...actual,
     default: {
       get: (url: string, ...rest: unknown[]) =>
-        url.startsWith('/v1/agents') ? mockAgentsGet(url, ...rest) : mockGet(url, ...rest),
+        url === '/v1/auth/me' ? Promise.resolve({ data: { role: 'tenant_owner' } }) : url.startsWith('/v1/agents') ? mockAgentsGet(url, ...rest) : mockGet(url, ...rest),
       post: (...args: unknown[]) => mockPost(...args),
       delete: (...args: unknown[]) => mockDelete(...args),
     },
@@ -65,10 +66,10 @@ beforeEach(() => {
 })
 
 describe('knowledge base page', () => {
-  it('shows a loading state while documents load', () => {
+  it('shows a loading state while documents load', async () => {
     mockGet.mockReturnValue(new Promise(() => {}))
     mockAgentsGet.mockReturnValue(new Promise(() => {}))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     expect(screen.getByText('Loading documents...')).toBeInTheDocument()
   })
 
@@ -79,7 +80,7 @@ describe('knowledge base page', () => {
         doc({ id: 'd2', title: 'Pricing page', document_type: 'website', source_url: 'https://example.com/pricing', is_indexed: false, created_at: 'not-a-date' }),
       ]),
     )
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
 
     expect(await screen.findByText('Opening hours')).toBeInTheDocument()
     expect(screen.getByText('Pricing page')).toBeInTheDocument()
@@ -99,7 +100,7 @@ describe('knowledge base page', () => {
 
   it('shows an unknown-agent label when a document is linked to an agent that is no longer listed', async () => {
     mockGet.mockResolvedValue(listResponse([doc({ ai_agent_id: 'gone' })]))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
 
     expect(await screen.findByText('Unknown agent')).toBeInTheDocument()
   })
@@ -107,7 +108,7 @@ describe('knowledge base page', () => {
   it('still lists documents when the agents list cannot be loaded', async () => {
     mockGet.mockResolvedValue(listResponse([doc({ ai_agent_id: 'a1' })]))
     mockAgentsGet.mockRejectedValue(new Error('down'))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
 
     expect(await screen.findByText('Opening hours')).toBeInTheDocument()
     expect(within(screen.getByRole('table')).getByText('Unknown agent')).toBeInTheDocument()
@@ -115,13 +116,13 @@ describe('knowledge base page', () => {
 
   it('shows the empty state when there are no documents', async () => {
     mockGet.mockResolvedValue(listResponse([]))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     expect(await screen.findByText('No documents yet. Upload one to get started.')).toBeInTheDocument()
   })
 
   it('shows the server error and retries the load', async () => {
     mockGet.mockImplementationOnce(() => rejectWith('Database unavailable'))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Database unavailable')
 
     mockGet.mockResolvedValueOnce(listResponse([doc()]))
@@ -131,13 +132,13 @@ describe('knowledge base page', () => {
 
   it('falls back to a generic message when the list request has no server detail', async () => {
     mockGet.mockRejectedValueOnce({})
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     expect(await screen.findByText('Could not load knowledge base documents.')).toBeInTheDocument()
   })
 
   it('uses the readable network error message when no response is returned', async () => {
     mockGet.mockRejectedValueOnce(new Error('Network Error'))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     expect(await screen.findByText('Network Error')).toBeInTheDocument()
   })
 
@@ -146,7 +147,7 @@ describe('knowledge base page', () => {
       .mockResolvedValueOnce(listResponse([]))
       .mockResolvedValueOnce(listResponse([doc({ title: 'Hours', ai_agent_id: 'a2' })]))
     mockPost.mockResolvedValue({ data: doc({ title: 'Hours' }) })
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
     await screen.findByRole('option', { name: 'After Hours' })
 
@@ -176,7 +177,7 @@ describe('knowledge base page', () => {
       .mockResolvedValueOnce(listResponse([]))
       .mockResolvedValueOnce(listResponse([doc({ title: 'Handbook' })]))
     mockPost.mockResolvedValue({ data: doc({ title: 'Handbook' }) })
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
     await screen.findByRole('option', { name: 'Front Desk' })
 
@@ -205,7 +206,7 @@ describe('knowledge base page', () => {
   it('uploads a file without a title or agent, leaving the server to name it from the file', async () => {
     mockGet.mockResolvedValue(listResponse([]))
     mockPost.mockResolvedValue({ data: doc() })
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     selectFile(new File(['# Notes'], 'notes.md', { type: 'text/markdown' }))
@@ -220,7 +221,7 @@ describe('knowledge base page', () => {
 
   it('returns to the text fields when the chosen file is cleared', async () => {
     mockGet.mockResolvedValue(listResponse([]))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     selectFile(new File(['x'], 'a.txt', { type: 'text/plain' }))
@@ -232,7 +233,7 @@ describe('knowledge base page', () => {
 
   it('refuses to send a file when pasted text is still entered', async () => {
     mockGet.mockResolvedValue(listResponse([]))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     fillTitle('Both')
@@ -247,7 +248,7 @@ describe('knowledge base page', () => {
   it('shows the server message when a file is rejected and keeps the form', async () => {
     mockGet.mockResolvedValue(listResponse([]))
     mockPost.mockImplementationOnce(() => rejectWith('The PDF file could not be read. Check that it is not damaged.'))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     selectFile(new File(['bad'], 'bad.pdf', { type: 'application/pdf' }))
@@ -260,7 +261,7 @@ describe('knowledge base page', () => {
   it('shows the uploading state while the request is in flight', async () => {
     mockGet.mockResolvedValue(listResponse([]))
     mockPost.mockReturnValue(new Promise(() => {}))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     fillTitle('Hours')
@@ -275,7 +276,7 @@ describe('knowledge base page', () => {
       .mockResolvedValueOnce(listResponse([doc({ id: 'p2', title: 'Second page doc' })], 25, 2))
       .mockResolvedValueOnce(listResponse([doc()], 26))
     mockPost.mockResolvedValue({ data: {} })
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('Page 1 of 2 (25 total)')
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
@@ -292,7 +293,7 @@ describe('knowledge base page', () => {
   it('shows the server message when the upload is rejected', async () => {
     mockGet.mockResolvedValue(listResponse([]))
     mockPost.mockImplementationOnce(() => rejectWith('Only workspace admins can add documents'))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     fillTitle('Hours')
@@ -306,7 +307,7 @@ describe('knowledge base page', () => {
   it('falls back to a generic upload error when the server gives no detail', async () => {
     mockGet.mockResolvedValue(listResponse([]))
     mockPost.mockRejectedValueOnce(new Error('boom'))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     fillTitle('Hours')
@@ -317,7 +318,7 @@ describe('knowledge base page', () => {
 
   it('validates the title before sending', async () => {
     mockGet.mockResolvedValue(listResponse([]))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     fillContent('Body')
@@ -328,7 +329,7 @@ describe('knowledge base page', () => {
 
   it('requires document text for non-website documents', async () => {
     mockGet.mockResolvedValue(listResponse([]))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     fillTitle('Hours')
@@ -340,7 +341,7 @@ describe('knowledge base page', () => {
   it('requires a URL for website documents and sends it without empty content', async () => {
     mockGet.mockResolvedValue(listResponse([]))
     mockPost.mockResolvedValue({ data: {} })
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     fireEvent.change(screen.getByLabelText('Document type'), { target: { value: 'website' } })
@@ -363,7 +364,7 @@ describe('knowledge base page', () => {
       .mockResolvedValueOnce(listResponse([doc(), doc({ id: 'd2', title: 'Pricing' })]))
       .mockResolvedValueOnce(listResponse([doc({ id: 'd2', title: 'Pricing' })]))
     mockDelete.mockResolvedValue({ data: { status: 'deleted' } })
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('Opening hours')
 
     const dialog = await openDeleteDialog('Opening hours')
@@ -381,7 +382,7 @@ describe('knowledge base page', () => {
 
   it('cancels a pending delete without calling the API', async () => {
     mockGet.mockResolvedValue(listResponse([doc()]))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('Opening hours')
 
     const dialog = await openDeleteDialog('Opening hours')
@@ -393,7 +394,7 @@ describe('knowledge base page', () => {
 
   it('closes the delete dialog with the Escape key', async () => {
     mockGet.mockResolvedValue(listResponse([doc()]))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('Opening hours')
 
     await openDeleteDialog('Opening hours')
@@ -405,7 +406,7 @@ describe('knowledge base page', () => {
 
   it('ignores other keys while the delete dialog is open', async () => {
     mockGet.mockResolvedValue(listResponse([doc()]))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('Opening hours')
 
     await openDeleteDialog('Opening hours')
@@ -417,7 +418,7 @@ describe('knowledge base page', () => {
   it('shows the server message when delete fails and keeps the document', async () => {
     mockGet.mockResolvedValue(listResponse([doc()]))
     mockDelete.mockImplementationOnce(() => rejectWith('Document not found'))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('Opening hours')
 
     const dialog = await openDeleteDialog('Opening hours')
@@ -430,7 +431,7 @@ describe('knowledge base page', () => {
   it('shows Deleting while the delete request is in flight', async () => {
     mockGet.mockResolvedValue(listResponse([doc()]))
     mockDelete.mockReturnValue(new Promise(() => {}))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('Opening hours')
 
     const dialog = await openDeleteDialog('Opening hours')
@@ -443,7 +444,7 @@ describe('knowledge base page', () => {
   it('falls back to a generic delete error and clears it when the dialog is dismissed', async () => {
     mockGet.mockResolvedValue(listResponse([doc()]))
     mockDelete.mockRejectedValueOnce({})
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('Opening hours')
 
     const dialog = await openDeleteDialog('Opening hours')
@@ -460,7 +461,7 @@ describe('knowledge base page', () => {
       .mockResolvedValueOnce(listResponse([doc({ id: 'x', title: 'Lone item' })], 21, 2))
       .mockResolvedValueOnce(listResponse([doc()], 20))
     mockDelete.mockResolvedValue({ data: {} })
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('Page 1 of 2 (21 total)')
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
@@ -477,7 +478,7 @@ describe('knowledge base page', () => {
       .mockResolvedValueOnce(listResponse([doc()], 30))
       .mockResolvedValueOnce(listResponse([doc({ id: 'p2', title: 'Second page doc' })], 30, 2))
       .mockResolvedValueOnce(listResponse([doc()], 30))
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('Page 1 of 2 (30 total)')
 
     expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
@@ -492,14 +493,14 @@ describe('knowledge base page', () => {
 
   it('treats a missing items array and missing total as empty', async () => {
     mockGet.mockResolvedValueOnce({ data: { total: 0, page: 1, page_size: 20 } })
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     expect(await screen.findByText('No documents yet. Upload one to get started.')).toBeInTheDocument()
   })
 
   it('treats a missing agents array as no agents to choose from', async () => {
     mockGet.mockResolvedValue(listResponse([]))
     mockAgentsGet.mockResolvedValueOnce({ data: {} })
-    render(<KnowledgeBasePage />)
+    await renderPage(<KnowledgeBasePage />)
     await screen.findByText('No documents yet. Upload one to get started.')
 
     const picker = screen.getByLabelText('Linked AI agent') as HTMLSelectElement

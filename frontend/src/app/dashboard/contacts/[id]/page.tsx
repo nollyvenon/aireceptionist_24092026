@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import api, { errorDetail } from '@/lib/api'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
+import { canWrite } from '@/lib/roles'
 
 type View = {
   contact: { first_name: string; last_name: string | null; email: string | null; phone: string | null; lead_status: string | null; is_active: boolean }
@@ -20,6 +22,7 @@ type View = {
 export default function CustomerPage() {
   const params = useParams<{ id: string }>()
   const contactId = params.id
+  const { role } = useCurrentUser()
   const [view, setView] = useState<View | null>(null)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
@@ -111,19 +114,21 @@ export default function CustomerPage() {
             <CardTitle>Timeline</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <form onSubmit={addNote} className="space-y-2">
-              <Label htmlFor="note-body">Add a note</Label>
-              <textarea
-                id="note-body"
-                className="w-full rounded-md border p-2 text-sm"
-                rows={3}
-                maxLength={10000}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                required
-              />
-              <Button type="submit">Save note</Button>
-            </form>
+            {canWrite(role) && (
+              <form onSubmit={addNote} className="space-y-2">
+                <Label htmlFor="note-body">Add a note</Label>
+                <textarea
+                  id="note-body"
+                  className="w-full rounded-md border p-2 text-sm"
+                  rows={3}
+                  maxLength={10000}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  required
+                />
+                <Button type="submit">Save note</Button>
+              </form>
+            )}
             {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             {view.activities.length === 0 ? (
               <p className="text-gray-500">Nothing recorded yet</p>
