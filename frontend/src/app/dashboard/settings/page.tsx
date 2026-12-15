@@ -9,6 +9,7 @@ import api, { errorDetail } from '@/lib/api'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { canAdministerBilling, canConfigure } from '@/lib/roles'
 import GoogleSignInSetup from './google-sign-in-setup'
+import AIDraftsSetup from './ai-drafts-setup'
 
 type WorkspaceProfile = { name: string; email: string; phone: string | null; timezone: string }
 type PlanPrice = { plan: string; amount_cents: number; currency: string }
@@ -387,6 +388,8 @@ export default function SettingsPage() {
           </Card>
 
           {isPlatformAdmin && <GoogleSignInSetup />}
+
+          {isPlatformAdmin && <AIDraftsSetup />}
 
           {isPlatformAdmin && (
             <Card className="bg-white">

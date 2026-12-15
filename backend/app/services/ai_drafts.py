@@ -12,8 +12,8 @@ import re
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.models.models import MessageChannelEnum
+from app.services import platform_flags
 from app.services.workspace_clients import build_ai_service
 
 logger = logging.getLogger(__name__)
@@ -71,7 +71,7 @@ def _parse(raw: str, channel: str) -> dict[str, str]:
 
 async def draft_campaign_content(db: AsyncSession, tenant_id, *, brief: str, channel: str) -> dict:
     """A draft subject and body for a campaign. Raises AIDraftDisabledError when the kill switch is off."""
-    if not settings.AI_FEATURES_ENABLED:
+    if not await platform_flags.ai_drafts_enabled(db):
         raise AIDraftDisabledError("AI drafting is switched off on this server.")
     cleaned = brief.strip()
     if not cleaned or len(cleaned) > MAX_BRIEF_CHARACTERS:

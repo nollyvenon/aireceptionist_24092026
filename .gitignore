@@ -55,3 +55,7 @@ mobile/build
 frontend/coverage
 backend/.coverage
 backend/.coverage.JOHNNYUP-PC.pid13916.XqIlp4px.HxCGPkrglybh
+
+# Playwright outputs
+frontend/playwright-report/
+frontend/test-results/

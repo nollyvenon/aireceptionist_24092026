@@ -1,0 +1,4 @@
+# Coverage settings for the backend test suite.
+# sysmon is the low-overhead coverage core on Python 3.12+; it measures async code accurately.
+[run]
+core = sysmon
