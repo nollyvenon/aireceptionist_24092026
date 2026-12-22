@@ -1,5 +1,7 @@
 """Test configuration and fixtures"""
 
+import os
+
 import pytest
 from sqlalchemy import create_engine, event, String, TypeDecorator
 from sqlalchemy.orm import sessionmaker, Session
@@ -29,6 +31,9 @@ class TestUUID(TypeDecorator):
 
 # Replace UUID type before importing models
 pg_dialect.UUID = TestUUID
+
+# The whole suite shares one test client IP; raise the per-minute limit before the app is imported.
+os.environ.setdefault("RATE_LIMIT_REQUESTS_PER_MINUTE", "1000000")
 
 from main import app
 from database import get_db, Base

@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from app.middleware.error_handler import ErrorHandlerMiddleware
@@ -46,7 +47,10 @@ app = FastAPI(
 # Add middleware (order matters - first added is last executed)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["*"])
 app.add_middleware(LoggingMiddleware)
-app.add_middleware(RateLimitMiddleware, requests_per_minute=120)
+app.add_middleware(
+    RateLimitMiddleware,
+    requests_per_minute=int(os.getenv("RATE_LIMIT_REQUESTS_PER_MINUTE", "120")),
+)
 app.add_middleware(ErrorHandlerMiddleware)
 
 # Add CORS middleware

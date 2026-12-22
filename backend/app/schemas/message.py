@@ -45,6 +45,13 @@ class TemplateCreate(BaseModel):
     body: str = Field(..., min_length=1)
     variables: List[str] = []
 
+class TemplateUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    description: Optional[str] = None
+    subject: Optional[str] = None
+    body: Optional[str] = Field(None, min_length=1)
+    variables: Optional[List[str]] = None
+
 class TemplateResponse(BaseModel):
     id: UUID
     organization_id: UUID
