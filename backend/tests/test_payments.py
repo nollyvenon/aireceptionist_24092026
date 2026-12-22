@@ -1,18 +1,16 @@
 """Payment API tests"""
 
-import pytest
 from fastapi.testclient import TestClient
 from uuid import uuid4
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from app.models.payment import Payment, PaymentStatus, PaymentMethod
-from app.models.appointment import Appointment
 
 
 def test_create_payment(client: TestClient, test_token: str, test_user, test_organization, test_customer, db):
     """Test creating a payment"""
     response = client.post(
-        "/api/v1/payments",
+        "/api/v1/payments/",
         headers={"Authorization": f"Bearer {test_token}"},
         json={
             "amount_cents": 10000,
@@ -34,7 +32,8 @@ def test_create_paypal_payment(client: TestClient, test_token: str, test_user, t
             "amount_cents": 10000,
             "currency": "USD",
             "customer_id": str(test_customer.id),
-            "appointment_id": None
+            "appointment_id": None,
+            "payment_method": "paypal"
         }
     )
     assert response.status_code in [200, 400]
@@ -49,7 +48,8 @@ def test_create_flutterwave_payment(client: TestClient, test_token: str, test_us
             "amount_cents": 10000,
             "currency": "NGN",
             "customer_id": str(test_customer.id),
-            "appointment_id": None
+            "appointment_id": None,
+            "payment_method": "flutterwave"
         }
     )
     assert response.status_code in [200, 400]
@@ -64,7 +64,8 @@ def test_create_paystack_payment(client: TestClient, test_token: str, test_user,
             "amount_cents": 10000,
             "currency": "NGN",
             "customer_id": str(test_customer.id),
-            "appointment_id": None
+            "appointment_id": None,
+            "payment_method": "paystack"
         }
     )
     assert response.status_code in [200, 400]
@@ -87,7 +88,7 @@ def test_list_payments(client: TestClient, test_token: str, test_user, test_orga
     db.commit()
 
     response = client.get(
-        "/api/v1/payments",
+        "/api/v1/payments/",
         headers={"Authorization": f"Bearer {test_token}"},
         params={"skip": 0, "limit": 50}
     )
@@ -96,7 +97,9 @@ def test_list_payments(client: TestClient, test_token: str, test_user, test_orga
     assert isinstance(data, list)
 
 
-def test_list_payments_with_status_filter(client: TestClient, test_token: str, test_user, test_organization, test_customer, db):
+def test_list_payments_with_status_filter(
+    client: TestClient, test_token: str, test_user, test_organization, test_customer, db
+):
     """Test listing payments with status filter"""
     payment = Payment(
         id=uuid4(),
@@ -111,7 +114,7 @@ def test_list_payments_with_status_filter(client: TestClient, test_token: str, t
     db.commit()
 
     response = client.get(
-        "/api/v1/payments",
+        "/api/v1/payments/",
         headers={"Authorization": f"Bearer {test_token}"},
         params={"status": "succeeded"}
     )
@@ -266,7 +269,7 @@ def test_apply_coupon(client: TestClient, test_token: str, test_user, test_organ
     db.commit()
 
     response = client.post(
-        f"/api/v1/payments/coupons/SAVE10/apply",
+        "/api/v1/payments/coupons/SAVE10/apply",
         headers={"Authorization": f"Bearer {test_token}"},
         params={"payment_id": str(payment.id)}
     )

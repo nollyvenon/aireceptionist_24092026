@@ -1,11 +1,11 @@
 """Analytics service for business metrics and reporting"""
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from uuid import UUID
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any
 from datetime import datetime, timedelta
 
-from app.models.organization import Organization
 from app.models.appointment import Appointment
 from app.models.customer import Customer
 from app.models.payment import Payment
@@ -34,7 +34,7 @@ class AnalyticsService:
             Payment.organization_id == organization_id,
             Payment.status == "completed",
             Payment.created_at >= start_date
-        ).with_entities(db.func.sum(Payment.amount_cents)).scalar() or 0
+        ).with_entities(func.sum(Payment.amount_cents)).scalar() or 0
 
         return {
             "total_customers": total_customers,
@@ -162,7 +162,10 @@ class AnalyticsService:
             Payment.created_at >= start_date
         ).all()
 
-        daily_average = (sum(p.amount_cents for p in historical_payments) / 100) / (days * 2) if historical_payments else 0
+        daily_average = (
+            (sum(p.amount_cents for p in historical_payments) / 100) / (days * 2)
+            if historical_payments else 0
+        )
         forecasted_revenue = daily_average * days
 
         return {

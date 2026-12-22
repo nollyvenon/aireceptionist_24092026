@@ -4,13 +4,44 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from uuid import UUID
 from database import get_db
-from app.models.automation import Automation, AutomationTrigger, AutomationAction
+from app.models.automation import Automation, AutomationTrigger
 from app.schemas.automation import AutomationCreate, AutomationUpdate
 from app.services.automation_service import AutomationService
 from app.middleware.auth import get_current_user
 
 router = APIRouter(prefix="/api/v1/automations", tags=["automations"])
 automation_service = AutomationService()
+
+
+def _automation_view(automation: Automation) -> dict:
+    return {
+        "id": str(automation.id),
+        "organization_id": str(automation.organization_id),
+        "name": automation.name,
+        "description": automation.description,
+        "trigger_type": automation.trigger.value if hasattr(automation.trigger, "value") else str(automation.trigger),
+        "trigger_config": automation.trigger_conditions or {},
+        "actions": automation.actions or [],
+        "is_active": automation.is_active,
+        "execution_count": int(automation.execution_count or 0),
+        "success_count": int(automation.success_count or 0),
+        "failure_count": int(automation.failure_count or 0),
+        "last_executed_at": automation.last_executed_at.isoformat() if automation.last_executed_at else None,
+        "created_at": automation.created_at.isoformat() if automation.created_at else None,
+        "updated_at": automation.updated_at.isoformat() if automation.updated_at else None,
+    }
+
+
+def _parse_trigger(value: str) -> AutomationTrigger:
+    try:
+        return AutomationTrigger(value)
+    except ValueError as exc:
+        allowed = ", ".join(t.value for t in AutomationTrigger)
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown trigger_type '{value}'. Allowed: {allowed}",
+        ) from exc
+
 
 # Create automation workflow
 @router.post("/", response_model=dict)
@@ -20,23 +51,19 @@ async def create_automation(
     db: Session = Depends(get_db)
 ):
     """Create automation workflow"""
-    try:
-        automation = Automation(
-            organization_id=current_user.organization_id,
-            name=automation_data.name,
-            description=automation_data.description,
-            trigger_type=automation_data.trigger_type,
-            trigger_config=automation_data.trigger_config,
-            conditions=automation_data.conditions,
-            actions=automation_data.actions,
-            is_active=True
-        )
-        db.add(automation)
-        db.commit()
-        db.refresh(automation)
-        return automation
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    automation = Automation(
+        organization_id=current_user.organization_id,
+        name=automation_data.name,
+        description=automation_data.description,
+        trigger=_parse_trigger(automation_data.trigger_type),
+        trigger_conditions=automation_data.trigger_config,
+        actions=[action.model_dump() for action in automation_data.actions],
+        is_active=automation_data.is_active,
+    )
+    db.add(automation)
+    db.commit()
+    db.refresh(automation)
+    return _automation_view(automation)
 
 # List automations
 @router.get("/")
@@ -47,9 +74,10 @@ async def list_automations(
     db: Session = Depends(get_db)
 ):
     """List all automations"""
-    return db.query(Automation).filter(
+    rows = db.query(Automation).filter(
         Automation.organization_id == current_user.organization_id
     ).offset(skip).limit(limit).all()
+    return [_automation_view(a) for a in rows]
 
 # Get automation
 @router.get("/{automation_id}")
@@ -65,7 +93,7 @@ async def get_automation(
     ).first()
     if not automation:
         raise HTTPException(status_code=404, detail="Automation not found")
-    return automation
+    return _automation_view(automation)
 
 # Update automation
 @router.put("/{automation_id}")
@@ -82,13 +110,22 @@ async def update_automation(
     ).first()
     if not automation:
         raise HTTPException(status_code=404, detail="Automation not found")
-    
-    automation.name = automation_data.name or automation.name
-    automation.description = automation_data.description or automation.description
-    automation.actions = automation_data.actions or automation.actions
+
+    if automation_data.name is not None:
+        automation.name = automation_data.name
+    if automation_data.description is not None:
+        automation.description = automation_data.description
+    if automation_data.trigger_type is not None:
+        automation.trigger = _parse_trigger(automation_data.trigger_type)
+    if automation_data.trigger_config is not None:
+        automation.trigger_conditions = automation_data.trigger_config
+    if automation_data.actions is not None:
+        automation.actions = [action.model_dump() for action in automation_data.actions]
+    if automation_data.is_active is not None:
+        automation.is_active = automation_data.is_active
     db.commit()
     db.refresh(automation)
-    return automation
+    return _automation_view(automation)
 
 # Delete automation
 @router.delete("/{automation_id}")
@@ -104,7 +141,7 @@ async def delete_automation(
     ).first()
     if not automation:
         raise HTTPException(status_code=404, detail="Automation not found")
-    
+
     db.delete(automation)
     db.commit()
     return {"status": "deleted"}
@@ -123,7 +160,7 @@ async def toggle_automation(
     ).first()
     if not automation:
         raise HTTPException(status_code=404, detail="Automation not found")
-    
+
     automation.is_active = not automation.is_active
     db.commit()
     db.refresh(automation)
@@ -145,7 +182,7 @@ async def trigger_automation_manual(
         ).first()
         if not automation:
             raise HTTPException(status_code=404, detail="Automation not found")
-        
+
         result = await automation_service.execute_automation(
             automation=automation,
             trigger_data=trigger_data,
@@ -198,7 +235,7 @@ async def test_automation(
         ).first()
         if not automation:
             raise HTTPException(status_code=404, detail="Automation not found")
-        
+
         result = await automation_service.test_automation(
             automation=automation,
             test_data=test_data

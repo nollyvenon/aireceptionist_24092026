@@ -1,6 +1,5 @@
 """Automation API tests"""
 
-import pytest
 from fastapi.testclient import TestClient
 from uuid import uuid4
 
@@ -10,17 +9,18 @@ from app.models.automation import Automation, AutomationTrigger
 def test_create_automation(client: TestClient, test_token: str, test_user, test_organization, db):
     """Test creating automation"""
     response = client.post(
-        "/api/v1/automations",
+        "/api/v1/automations/",
         headers={"Authorization": f"Bearer {test_token}"},
         json={
             "name": "Auto Reply",
             "description": "Send automatic reply to new inquiries",
             "trigger_type": "appointment_created",
-            "status": "active",
+            "trigger_config": {},
+            "is_active": True,
             "actions": [
                 {
-                    "type": "send_message",
-                    "config": {
+                    "action_type": "send_message",
+                    "parameters": {
                         "message": "Thank you for booking!",
                         "channel": "email"
                     }
@@ -45,7 +45,7 @@ def test_list_automations(client: TestClient, test_token: str, test_user, test_o
     db.commit()
 
     response = client.get(
-        "/api/v1/automations",
+        "/api/v1/automations/",
         headers={"Authorization": f"Bearer {test_token}"}
     )
     assert response.status_code == 200

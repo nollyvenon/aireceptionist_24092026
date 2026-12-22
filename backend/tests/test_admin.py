@@ -1,6 +1,5 @@
 """Admin API tests"""
 
-import pytest
 from fastapi.testclient import TestClient
 from uuid import uuid4
 
@@ -32,7 +31,7 @@ def test_list_all_organizations(client: TestClient, db, test_organization):
     token = AuthService.create_access_token(data={"sub": str(admin.id), "email": admin.email})
 
     response = client.get(
-        "/api/v1/admin/organizations",
+        "/api/v1/admin/tenants",
         headers={"Authorization": f"Bearer {token}"}
     )
     assert response.status_code in [200, 403, 500]

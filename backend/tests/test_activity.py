@@ -1,10 +1,7 @@
 """Activity API tests"""
 
-import pytest
 from fastapi.testclient import TestClient
-from uuid import uuid4
 
-from app.models.activity import Activity, ActivityType
 
 
 def test_get_organization_activity(client: TestClient, test_token: str, test_user, test_organization):
@@ -16,10 +13,13 @@ def test_get_organization_activity(client: TestClient, test_token: str, test_use
     )
     assert response.status_code == 200
     data = response.json()
-    assert isinstance(data, list)
+    assert isinstance(data["items"], list)
+    assert data["total"] >= 0
 
 
-def test_get_appointment_activity(client: TestClient, test_token: str, test_user, test_organization, test_appointment, db):
+def test_get_appointment_activity(
+    client: TestClient, test_token: str, test_user, test_organization, test_appointment, db
+):
     """Test getting appointment-specific activity"""
     response = client.get(
         f"/api/v1/activities/appointment/{test_appointment.id}",

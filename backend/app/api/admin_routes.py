@@ -7,7 +7,11 @@ from database import get_db
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.subscription import Subscription
-from app.middleware.auth import get_current_user, check_admin_role
+from app.models.customer import Customer
+from app.models.appointment import Appointment
+from app.models.message import Message
+from app.models.payment import Payment
+from app.middleware.auth import check_admin_role
 from datetime import datetime
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -15,25 +19,37 @@ router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 # Tenant management
 @router.get("/tenants")
 async def list_tenants(
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """List all tenants (admin only)"""
-    return db.query(Organization).all()
+    rows = db.query(Organization).order_by(Organization.created_at.desc()).all()
+    return [
+        {
+            "id": str(o.id),
+            "name": o.name,
+            "slug": o.slug,
+            "email": o.email,
+            "plan": o.plan,
+            "is_trial": o.is_trial,
+            "created_at": o.created_at.isoformat() if o.created_at else None,
+        }
+        for o in rows
+    ]
 
 @router.post("/tenants/{tenant_id}/suspend")
 async def suspend_tenant(
     tenant_id: UUID,
     reason: str,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """Suspend a tenant (admin only)"""
     try:
         tenant = db.query(Organization).filter(Organization.id == tenant_id).first()
         if not tenant:
             raise HTTPException(status_code=404, detail="Tenant not found")
-        
+
         tenant.is_suspended = True
         tenant.suspension_reason = reason
         db.commit()
@@ -44,8 +60,8 @@ async def suspend_tenant(
 # Subscription management
 @router.get("/subscriptions")
 async def list_subscriptions(
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """List all subscriptions"""
     return db.query(Subscription).all()
@@ -54,8 +70,8 @@ async def list_subscriptions(
 async def upgrade_subscription(
     subscription_id: UUID,
     new_plan: str,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """Upgrade subscription"""
     try:
@@ -64,7 +80,7 @@ async def upgrade_subscription(
         ).first()
         if not subscription:
             raise HTTPException(status_code=404, detail="Subscription not found")
-        
+
         subscription.plan = new_plan
         subscription.updated_at = datetime.utcnow()
         db.commit()
@@ -75,8 +91,8 @@ async def upgrade_subscription(
 # System monitoring
 @router.get("/metrics")
 async def get_system_metrics(
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """Get system metrics"""
     return {
@@ -94,8 +110,8 @@ async def get_system_metrics(
 @router.post("/feature-flags")
 async def create_feature_flag(
     flag_data: dict,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """Create feature flag"""
     try:
@@ -106,8 +122,8 @@ async def create_feature_flag(
 
 @router.get("/feature-flags")
 async def list_feature_flags(
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """List all feature flags"""
     return {
@@ -123,8 +139,8 @@ async def list_feature_flags(
 async def get_audit_logs(
     skip: int = 0,
     limit: int = 100,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """Get system audit logs"""
     # Implementation for audit log retrieval
@@ -139,15 +155,15 @@ async def get_audit_logs(
 @router.post("/impersonate/{user_id}")
 async def impersonate_user(
     user_id: UUID,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """Impersonate user (admin only)"""
     try:
         user = db.query(User).filter(User.id == user_id).first()
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
-        
+
         # Generate impersonation token
         token = "impersonation_token_" + str(user_id)
         return {"token": token, "expires_in": 3600}
@@ -157,8 +173,8 @@ async def impersonate_user(
 # Health check
 @router.get("/health")
 async def admin_health_check(
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """System health check"""
     return {
@@ -175,8 +191,8 @@ async def admin_health_check(
 # System settings
 @router.get("/settings")
 async def get_system_settings(
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """Get system-wide settings"""
     return {
@@ -192,8 +208,8 @@ async def get_system_settings(
 @router.put("/settings")
 async def update_system_settings(
     settings: dict,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(check_admin_role),
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
 ):
     """Update system settings"""
     try:
@@ -201,3 +217,86 @@ async def update_system_settings(
         return {"status": "updated"}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+def _user_view(user: User) -> dict:
+    return {
+        "id": str(user.id),
+        "organization_id": str(user.organization_id),
+        "email": user.email,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "role": user.role.value if hasattr(user.role, "value") else str(user.role),
+        "is_active": user.is_active,
+        "is_email_verified": user.is_email_verified,
+        "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
+        "created_at": user.created_at.isoformat() if user.created_at else None,
+    }
+
+
+@router.get("/users")
+async def list_users(
+    skip: int = 0,
+    limit: int = 50,
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
+):
+    """List users across all organizations (admin only)"""
+    if skip < 0 or limit < 1 or limit > 200:
+        raise HTTPException(status_code=422, detail="skip must be >= 0 and limit between 1 and 200")
+    rows = db.query(User).order_by(User.created_at.desc()).offset(skip).limit(limit).all()
+    return [_user_view(u) for u in rows]
+
+
+@router.get("/users/{user_id}")
+async def get_user(
+    user_id: UUID,
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
+):
+    """Get one user's details (admin only)"""
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return _user_view(user)
+
+
+@router.put("/users/{user_id}/status")
+async def set_user_status(
+    user_id: UUID,
+    payload: dict,
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
+):
+    """Activate or deactivate a user account (admin only). Admins cannot deactivate themselves."""
+    is_active = payload.get("is_active")
+    if not isinstance(is_active, bool):
+        raise HTTPException(status_code=422, detail="is_active must be a boolean")
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.id == current_user.id and not is_active:
+        raise HTTPException(status_code=400, detail="Admins cannot deactivate their own account")
+    user.is_active = is_active
+    user.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(user)
+    return _user_view(user)
+
+
+@router.get("/usage-stats")
+async def get_usage_stats(
+    current_user: User = Depends(check_admin_role),
+    db: Session = Depends(get_db),
+):
+    """Platform-wide usage counters (admin only)"""
+    return {
+        "organizations": db.query(Organization).count(),
+        "users": db.query(User).count(),
+        "active_users": db.query(User).filter(User.is_active.is_(True)).count(),
+        "customers": db.query(Customer).count(),
+        "appointments": db.query(Appointment).count(),
+        "messages": db.query(Message).count(),
+        "payments": db.query(Payment).count(),
+        "generated_at": datetime.utcnow().isoformat(),
+    }

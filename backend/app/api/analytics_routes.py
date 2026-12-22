@@ -2,13 +2,25 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from datetime import datetime, timedelta
 from database import get_db
 from app.services.analytics_service import AnalyticsService
 from app.middleware.auth import get_current_user
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
+# Instance kept for the routes whose service methods are not implemented yet
 analytics_service = AnalyticsService()
+
+# Reporting windows accepted by the revenue endpoint, expressed in days
+PERIOD_DAYS = {"week": 7, "month": 30, "quarter": 90, "year": 365}
+
+
+def _period_days(period: str) -> int:
+    try:
+        return PERIOD_DAYS[period]
+    except KeyError as exc:
+        allowed = ", ".join(PERIOD_DAYS)
+        raise HTTPException(status_code=422, detail=f"period must be one of: {allowed}") from exc
+
 
 # Dashboard metrics
 @router.get("/dashboard")
@@ -18,11 +30,7 @@ async def get_dashboard_metrics(
 ):
     """Get dashboard overview metrics"""
     try:
-        metrics = await analytics_service.get_dashboard_metrics(
-            organization_id=current_user.organization_id,
-            db=db
-        )
-        return metrics
+        return AnalyticsService.get_dashboard_metrics(db, current_user.organization_id)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -33,14 +41,10 @@ async def get_revenue_analytics(
     current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Get revenue metrics"""
+    """Get revenue metrics for the selected period"""
+    days = _period_days(period)
     try:
-        revenue = await analytics_service.get_revenue_analytics(
-            organization_id=current_user.organization_id,
-            period=period,
-            db=db
-        )
-        return revenue
+        return AnalyticsService.get_revenue_analytics(db, current_user.organization_id, days)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -52,11 +56,7 @@ async def get_appointment_analytics(
 ):
     """Get appointment statistics"""
     try:
-        stats = await analytics_service.get_appointment_analytics(
-            organization_id=current_user.organization_id,
-            db=db
-        )
-        return stats
+        return AnalyticsService.get_appointment_analytics(db, current_user.organization_id)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -68,11 +68,7 @@ async def get_customer_analytics(
 ):
     """Get customer insights"""
     try:
-        analytics = await analytics_service.get_customer_analytics(
-            organization_id=current_user.organization_id,
-            db=db
-        )
-        return analytics
+        return AnalyticsService.get_customer_analytics(db, current_user.organization_id)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -118,15 +114,11 @@ async def get_conversion_funnel(
 ):
     """Get conversion funnel metrics"""
     try:
-        funnel = await analytics_service.get_conversion_funnel(
-            organization_id=current_user.organization_id,
-            db=db
-        )
-        return funnel
+        return AnalyticsService.get_conversion_funnel(db, current_user.organization_id)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-# Forecasting
+# Forecasting: the service projects from the trailing history window, so months maps to days
 @router.get("/forecast/{months}")
 async def get_forecast(
     months: int = 3,
@@ -134,13 +126,10 @@ async def get_forecast(
     db: Session = Depends(get_db)
 ):
     """Forecast future metrics"""
+    if months < 1 or months > 12:
+        raise HTTPException(status_code=422, detail="months must be between 1 and 12")
     try:
-        forecast = await analytics_service.forecast_metrics(
-            organization_id=current_user.organization_id,
-            months=months,
-            db=db
-        )
-        return forecast
+        return AnalyticsService.get_forecast(db, current_user.organization_id, months * 30)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -151,15 +140,17 @@ async def export_report(
     current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Export analytics report to CSV/PDF"""
+    """Build an analytics report and return its data"""
+    days = report_config.get("days", 30)
+    if not isinstance(days, int) or days < 1 or days > 365:
+        raise HTTPException(status_code=422, detail="days must be an integer between 1 and 365")
     try:
-        report_url = await analytics_service.export_report(
-            organization_id=current_user.organization_id,
-            format=report_config.get("format", "csv"),
-            metrics=report_config.get("metrics"),
-            db=db
+        return AnalyticsService.export_report(
+            db,
+            current_user.organization_id,
+            report_type=report_config.get("report_type", "summary"),
+            days=days,
         )
-        return {"url": report_url}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
