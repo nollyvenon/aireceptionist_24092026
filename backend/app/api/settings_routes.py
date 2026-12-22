@@ -2,10 +2,10 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from uuid import UUID
 from pydantic import BaseModel
 
 from database import get_db
+from app.services.tenant_guard import ensure_organization_active
 from app.services.auth_service import AuthService
 from app.services.organization_service import OrganizationService
 
@@ -33,6 +33,9 @@ def get_current_user(token: str = Query(...), db: Session = Depends(get_db)):
     user = UserService.get_user(token_data.user_id, db)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User is inactive")
+    ensure_organization_active(db, user)
 
     return user
 
@@ -53,7 +56,8 @@ async def get_settings(
         "stripe_enabled": bool(settings.stripe_public_key),
         "twilio_enabled": bool(settings.twilio_account_sid),
         "sendgrid_enabled": bool(settings.sendgrid_api_key),
-        "business_hours": settings.business_hours,
+        # Business hours are stored on the organization, not on the settings row.
+        "business_hours": settings.organization.business_hours,
         "timezone": settings.organization.timezone,
     }
 
@@ -69,6 +73,9 @@ async def update_settings(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Settings not found")
 
     update_data = settings_data.dict(exclude_unset=True)
+    # Business hours belong to the organization; writing them to the settings row would be silently lost.
+    if update_data.get("business_hours") is not None:
+        settings.organization.business_hours = update_data.pop("business_hours")
     for key, value in update_data.items():
         if value is not None:
             setattr(settings, key, value)

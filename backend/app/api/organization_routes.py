@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from uuid import UUID
 
 from database import get_db
+from app.services.tenant_guard import ensure_organization_active
 from app.schemas.organization import OrganizationCreate, OrganizationUpdate, OrganizationResponse
 from app.services.organization_service import OrganizationService
 from app.services.auth_service import AuthService
@@ -21,6 +22,9 @@ def get_current_user_org(token: str = Query(...), db: Session = Depends(get_db))
     user = UserService.get_user(token_data.user_id, db)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User is inactive")
+    ensure_organization_active(db, user)
 
     return user
 
@@ -43,7 +47,7 @@ async def get_organization(
     db: Session = Depends(get_db)
 ):
     """Get organization details"""
-    if user.organization_id != org_id:
+    if str(user.organization_id) != str(org_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     organization = OrganizationService.get_organization(org_id, db)
@@ -60,7 +64,7 @@ async def update_organization(
     db: Session = Depends(get_db)
 ):
     """Update organization"""
-    if user.organization_id != org_id:
+    if str(user.organization_id) != str(org_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     try:
@@ -76,7 +80,7 @@ async def get_organization_settings(
     db: Session = Depends(get_db)
 ):
     """Get organization settings"""
-    if user.organization_id != org_id:
+    if str(user.organization_id) != str(org_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     settings = OrganizationService.get_organization_settings(org_id, db)
@@ -90,6 +94,6 @@ async def get_organization_settings(
         "stripe_enabled": bool(settings.stripe_public_key),
         "twilio_enabled": bool(settings.twilio_account_sid),
         "sendgrid_enabled": bool(settings.sendgrid_api_key),
-        "business_hours": settings.business_hours,
+        "business_hours": settings.organization.business_hours,
         "timezone": settings.organization.timezone,
     }

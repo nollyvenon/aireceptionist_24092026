@@ -1,13 +1,18 @@
 """Email service"""
 
+import logging
 import os
-from typing import List, Optional
+from typing import Optional
+
+from app.services.provider_errors import ProviderNotConfiguredError, ProviderSendError
 
 try:
     from sendgrid import SendGridAPIClient
     from sendgrid.helpers.mail import Mail
 except ImportError:
     SendGridAPIClient = None
+
+logger = logging.getLogger(__name__)
 
 class EmailService:
     def __init__(self):
@@ -25,26 +30,33 @@ class EmailService:
         subject: str,
         html_content: str,
         plain_text: Optional[str] = None
-    ) -> bool:
-        """Send email using SendGrid"""
-        if not self.sg:
-            print(f"[Email] To: {to_email}, Subject: {subject}")
-            return True  # Mock success for development
+    ) -> str:
+        """Send an email through SendGrid and return the SendGrid message id.
 
-        try:
-            message = Mail(
-                from_email=self.from_email,
-                to_emails=to_email,
-                subject=subject,
-                plain_text_content=plain_text or "",
-                html_content=html_content,
+        Raises ProviderNotConfiguredError when SENDGRID_API_KEY is missing and
+        ProviderSendError when SendGrid does not accept the message.
+        """
+        if not self.sg:
+            raise ProviderNotConfiguredError(
+                "SendGrid is not configured: set SENDGRID_API_KEY and SENDGRID_FROM_EMAIL"
             )
 
+        message = Mail(
+            from_email=self.from_email,
+            to_emails=to_email,
+            subject=subject,
+            plain_text_content=plain_text or "",
+            html_content=html_content,
+        )
+        try:
             response = self.sg.send(message)
-            return response.status_code in [200, 202]
-        except Exception as e:
-            print(f"Email error: {str(e)}")
-            return False
+        except Exception as exc:
+            logger.exception("SendGrid send failed")
+            raise ProviderSendError(f"SendGrid rejected the message: {exc}") from exc
+        if response.status_code not in (200, 202):
+            raise ProviderSendError(f"SendGrid returned HTTP {response.status_code}")
+        message_id = response.headers.get("X-Message-Id") if response.headers else None
+        return message_id or ""
 
     def send_appointment_confirmation(
         self,
@@ -53,7 +65,7 @@ class EmailService:
         appointment_title: str,
         start_time: str,
         location: str
-    ) -> bool:
+    ) -> str:
         """Send appointment confirmation email"""
         html_content = f"""
         <html>
@@ -84,7 +96,7 @@ class EmailService:
         customer_name: str,
         appointment_title: str,
         start_time: str
-    ) -> bool:
+    ) -> str:
         """Send appointment reminder email"""
         html_content = f"""
         <html>
@@ -114,7 +126,7 @@ class EmailService:
         customer_name: str,
         amount: str,
         description: str
-    ) -> bool:
+    ) -> str:
         """Send payment receipt email"""
         html_content = f"""
         <html>

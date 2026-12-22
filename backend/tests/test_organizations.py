@@ -30,7 +30,8 @@ def test_create_organization(client: TestClient, db):
     data = response.json()
     assert data["name"] == "New Organization"
     assert data["email"] == "neworg@example.com"
-    assert data["plan"] == "professional"
+    # The plan is set by billing, not by the public signup request, so a new organization starts on the starter plan.
+    assert data["plan"] == "starter"
 
 
 def test_get_organization(client: TestClient, test_token: str, test_user, test_organization: Organization):
@@ -46,13 +47,13 @@ def test_get_organization(client: TestClient, test_token: str, test_user, test_o
 
 
 def test_get_organization_not_found(client: TestClient, test_token: str, test_user):
-    """Test getting non-existent organization"""
+    """A non-member asking for an organization ID gets 403, whether or not it exists, so IDs cannot be probed."""
     fake_id = uuid4()
     response = client.get(
         f"/api/v1/organizations/{fake_id}",
         params={"token": test_token}
     )
-    assert response.status_code == 404
+    assert response.status_code == 403
 
 
 def test_get_organization_forbidden(client: TestClient, db):

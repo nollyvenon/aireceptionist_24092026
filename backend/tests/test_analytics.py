@@ -1,6 +1,5 @@
 """Analytics API tests"""
 
-import pytest
 from fastapi.testclient import TestClient
 
 
@@ -53,7 +52,7 @@ def test_get_conversion_funnel(client: TestClient, test_token: str, test_user, t
 def test_get_forecast(client: TestClient, test_token: str, test_user, test_organization):
     """Test getting revenue forecast"""
     response = client.get(
-        "/api/v1/analytics/forecast",
+        "/api/v1/analytics/forecast/3",
         headers={"Authorization": f"Bearer {test_token}"},
         params={"months": 3}
     )
@@ -63,7 +62,7 @@ def test_get_forecast(client: TestClient, test_token: str, test_user, test_organ
 def test_get_performance_metrics(client: TestClient, test_token: str, test_user, test_organization):
     """Test getting performance metrics"""
     response = client.get(
-        "/api/v1/analytics/performance",
+        "/api/v1/analytics/ai-performance",
         headers={"Authorization": f"Bearer {test_token}"}
     )
     assert response.status_code in [200, 500]
@@ -104,7 +103,7 @@ def test_get_activity_logs(client: TestClient, test_token: str, test_user, test_
 def test_get_custom_report(client: TestClient, test_token: str, test_user, test_organization):
     """Test getting custom report"""
     response = client.post(
-        "/api/v1/analytics/custom-report",
+        "/api/v1/analytics/custom",
         headers={"Authorization": f"Bearer {test_token}"},
         json={
             "name": "Custom Report",
@@ -112,4 +111,6 @@ def test_get_custom_report(client: TestClient, test_token: str, test_user, test_
             "period": "month"
         }
     )
-    assert response.status_code in [200, 400, 500]
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body["metrics"]) == {"revenue", "appointments", "customers"}

@@ -65,5 +65,11 @@ class OrganizationService:
 
     @staticmethod
     def get_organization_settings(org_id: UUID, db: Session) -> Settings:
-        """Get organization settings"""
-        return db.query(Settings).filter(Settings.organization_id == org_id).first()
+        """Get organization settings, creating the default row if the organization has none yet."""
+        settings = db.query(Settings).filter(Settings.organization_id == org_id).first()
+        if settings is None:
+            settings = Settings(organization_id=org_id)
+            db.add(settings)
+            db.commit()
+            db.refresh(settings)
+        return settings

@@ -33,6 +33,7 @@ class User(Base):
     last_login_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    suspension_reason = Column(String(500), nullable=True)
 
     # Relationships
     organization = relationship("Organization", back_populates="users")

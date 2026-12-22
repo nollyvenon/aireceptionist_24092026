@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from app.middleware.error_handler import ErrorHandlerMiddleware
@@ -18,7 +19,7 @@ from app.middleware.logging import LoggingMiddleware
 from app.api import (
     auth_routes, customer_routes, appointment_routes, payment_routes, ai_routes,
     organization_routes, settings_routes, automation_routes, activity_routes, analytics_routes,
-    messaging_routes, ai_receptionist_routes, marketplace_routes, admin_routes
+    messaging_routes, ai_receptionist_routes, marketplace_routes, admin_routes, ai_conversation_routes
 )
 
 logging.basicConfig(
@@ -46,7 +47,10 @@ app = FastAPI(
 # Add middleware (order matters - first added is last executed)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["*"])
 app.add_middleware(LoggingMiddleware)
-app.add_middleware(RateLimitMiddleware, requests_per_minute=120)
+app.add_middleware(
+    RateLimitMiddleware,
+    requests_per_minute=int(os.getenv("RATE_LIMIT_REQUESTS_PER_MINUTE", "120")),
+)
 app.add_middleware(ErrorHandlerMiddleware)
 
 # Add CORS middleware
@@ -100,6 +104,7 @@ app.include_router(messaging_routes.router)
 app.include_router(ai_receptionist_routes.router)
 app.include_router(marketplace_routes.router)
 app.include_router(admin_routes.router)
+app.include_router(ai_conversation_routes.router)
 
 # Error handlers
 @app.exception_handler(HTTPException)

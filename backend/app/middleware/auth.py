@@ -2,12 +2,12 @@
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer
-from starlette.requests import HTTPConnection
 from sqlalchemy.orm import Session
 from uuid import UUID
 
 from database import get_db
 from app.models.user import User
+from app.models.organization import Organization
 from app.services.auth_service import AuthService
 
 security = HTTPBearer()
@@ -37,6 +37,13 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User is inactive"
+        )
+
+    organization = db.query(Organization).filter(Organization.id == user.organization_id).first()
+    if organization is None or organization.deleted_at is not None or organization.is_suspended:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Organization is suspended"
         )
 
     return user
