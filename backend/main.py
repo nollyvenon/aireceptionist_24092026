@@ -19,7 +19,7 @@ from app.middleware.logging import LoggingMiddleware
 from app.api import (
     auth_routes, customer_routes, appointment_routes, payment_routes, ai_routes,
     organization_routes, settings_routes, automation_routes, activity_routes, analytics_routes,
-    messaging_routes, ai_receptionist_routes, marketplace_routes, admin_routes
+    messaging_routes, ai_receptionist_routes, marketplace_routes, admin_routes, ai_conversation_routes
 )
 
 logging.basicConfig(
@@ -104,6 +104,7 @@ app.include_router(messaging_routes.router)
 app.include_router(ai_receptionist_routes.router)
 app.include_router(marketplace_routes.router)
 app.include_router(admin_routes.router)
+app.include_router(ai_conversation_routes.router)
 
 # Error handlers
 @app.exception_handler(HTTPException)

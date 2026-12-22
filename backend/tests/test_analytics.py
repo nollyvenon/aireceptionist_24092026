@@ -111,4 +111,6 @@ def test_get_custom_report(client: TestClient, test_token: str, test_user, test_
             "period": "month"
         }
     )
-    assert response.status_code in [200, 400, 500]
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body["metrics"]) == {"revenue", "appointments", "customers"}

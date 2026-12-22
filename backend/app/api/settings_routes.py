@@ -2,10 +2,10 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from uuid import UUID
 from pydantic import BaseModel
 
 from database import get_db
+from app.services.tenant_guard import ensure_organization_active
 from app.services.auth_service import AuthService
 from app.services.organization_service import OrganizationService
 
@@ -33,6 +33,9 @@ def get_current_user(token: str = Query(...), db: Session = Depends(get_db)):
     user = UserService.get_user(token_data.user_id, db)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User is inactive")
+    ensure_organization_active(db, user)
 
     return user
 

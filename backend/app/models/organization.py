@@ -54,6 +54,11 @@ class Organization(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
+    # Platform administration: suspension and soft deletion (rows are kept for audit)
+    is_suspended = Column(Boolean, default=False, nullable=False)
+    suspension_reason = Column(String(500), nullable=True)
+    deleted_at = Column(DateTime, nullable=True)
+
     # Relationships
     users = relationship("User", back_populates="organization", cascade="all, delete-orphan")
     customers = relationship("Customer", back_populates="organization", cascade="all, delete-orphan")
