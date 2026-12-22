@@ -90,6 +90,6 @@ async def get_organization_settings(
         "stripe_enabled": bool(settings.stripe_public_key),
         "twilio_enabled": bool(settings.twilio_account_sid),
         "sendgrid_enabled": bool(settings.sendgrid_api_key),
-        "business_hours": settings.business_hours,
+        "business_hours": settings.organization.business_hours,
         "timezone": settings.organization.timezone,
     }

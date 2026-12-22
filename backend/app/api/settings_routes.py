@@ -53,7 +53,8 @@ async def get_settings(
         "stripe_enabled": bool(settings.stripe_public_key),
         "twilio_enabled": bool(settings.twilio_account_sid),
         "sendgrid_enabled": bool(settings.sendgrid_api_key),
-        "business_hours": settings.business_hours,
+        # Business hours are stored on the organization, not on the settings row.
+        "business_hours": settings.organization.business_hours,
         "timezone": settings.organization.timezone,
     }
 
@@ -69,6 +70,9 @@ async def update_settings(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Settings not found")
 
     update_data = settings_data.dict(exclude_unset=True)
+    # Business hours belong to the organization; writing them to the settings row would be silently lost.
+    if update_data.get("business_hours") is not None:
+        settings.organization.business_hours = update_data.pop("business_hours")
     for key, value in update_data.items():
         if value is not None:
             setattr(settings, key, value)
