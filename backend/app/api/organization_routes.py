@@ -43,7 +43,7 @@ async def get_organization(
     db: Session = Depends(get_db)
 ):
     """Get organization details"""
-    if user.organization_id != org_id:
+    if str(user.organization_id) != str(org_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     organization = OrganizationService.get_organization(org_id, db)
@@ -60,7 +60,7 @@ async def update_organization(
     db: Session = Depends(get_db)
 ):
     """Update organization"""
-    if user.organization_id != org_id:
+    if str(user.organization_id) != str(org_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     try:
@@ -76,7 +76,7 @@ async def get_organization_settings(
     db: Session = Depends(get_db)
 ):
     """Get organization settings"""
-    if user.organization_id != org_id:
+    if str(user.organization_id) != str(org_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     settings = OrganizationService.get_organization_settings(org_id, db)
